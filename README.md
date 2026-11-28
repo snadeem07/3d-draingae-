@@ -9,3 +9,8 @@ Open `drainage3d.html` in any browser (works offline, nothing to install).
 
 Rebuild after editing `src/drainage3d.template.html`:
 `python3 src/build.py <three.min.js r128> <OrbitControls.js r128> src/underlay.jpg`
+
+## High-level vs low-level view
+
+`levels.html` – separate plan page showing which pipes run at high level (hung below the slab) and which run at low level (underground), with a filterable pipe table.
+Rebuild after changing the model: `node src/export_model.js model.json && python3 src/build_levels.py model.json src/underlay.jpg`

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipe Levels – Plot C62</title>
+<style>
+:root{
+  --bg:#f4f5f7;--panel:#fff;--ink:#1d2330;--muted:#6b7385;--line:#dde1e8;--chip:#eef1f6;--accent:#1f6feb;
+  --hl:#f08c00;--ll:#1971c2;--main:#495057;--drop:#ae3ec9;--co:#e03131;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1218;--panel:#171b23;--ink:#e6e9ef;--muted:#98a1b3;--line:#2a303c;--chip:#222836;--accent:#4c8dff;
+  --hl:#ffa94d;--ll:#4dabf7;--main:#adb5bd;--drop:#da77f2;--co:#ff6b6b;}}
+:root[data-theme="dark"]{
+  --bg:#0f1218;--panel:#171b23;--ink:#e6e9ef;--muted:#98a1b3;--line:#2a303c;--chip:#222836;--accent:#4c8dff;
+  --hl:#ffa94d;--ll:#4dabf7;--main:#adb5bd;--drop:#da77f2;--co:#ff6b6b;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 8px}
+h1{font-size:17px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 16px 10px}
+button{padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--ink);font:inherit;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;margin-left:auto}
+.legend span{display:flex;align-items:center;gap:6px}
+.sw{width:22px;height:5px;border-radius:3px;display:inline-block}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:0 16px 12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat b{font-size:20px;display:block}
+.stat small{color:var(--muted)}
+#wrap{position:relative;margin:0 16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;height:62vh;min-height:320px;touch-action:none}
+svg{width:100%;height:100%;display:block;cursor:grab}
+svg.drag{cursor:grabbing}
+.pipe{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;cursor:pointer}
+.pipe.HL{stroke:var(--hl);stroke-width:4}
+.pipe.UG{stroke:var(--ll);stroke-width:3;stroke-dasharray:7 4}
+.pipe.main{stroke:var(--main);stroke-width:5;stroke-dasharray:none}
+.pipe.hot{stroke-width:8!important;filter:drop-shadow(0 0 3px rgba(0,0,0,.35))}
+.hide{display:none}
+.mh{fill:var(--panel);stroke:var(--main);vector-effect:non-scaling-stroke;stroke-width:2}
+.gt{fill:#2f9e44;fill-opacity:.25;stroke:#2f9e44;vector-effect:non-scaling-stroke;stroke-width:1.5}
+.drop{fill:var(--drop);stroke:var(--panel);vector-effect:non-scaling-stroke;stroke-width:1.5}
+.src{fill:var(--panel);stroke:var(--drop);vector-effect:non-scaling-stroke;stroke-width:2}
+.co{fill:var(--co)}
+text{font-family:inherit;pointer-events:none}
+#tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.18);display:none;max-width:280px}
+#zoom{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+#zoom button{border-radius:8px;padding:4px 10px}
+.tablewrap{margin:12px 16px 24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr{cursor:pointer}
+tr.hot td{background:var(--chip)}
+.tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;color:#fff}
+.tag.HL{background:var(--hl)}.tag.UG{background:var(--ll)}
+.t{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+@media (max-width:640px){.legend{margin-left:0}#wrap{height:55vh}}
+</style>
+</head>
+<body>
+<header>
+  <h1>High-level vs low-level pipes – Plot C62, Al Shahamah</h1>
+  <div class="sub">Ground floor drainage, traced from sewer drawing R01. <b>High level (H/L)</b> = hung below the slab at about +<span id="hlv"></span> m. <b>Low level (L/L)</b> = underground, below the ground slab. Levels in m (±0.00 = GF FFL).</div>
+</header>
+<div class="bar">
+  <button data-f="all" class="on">Show both</button>
+  <button data-f="HL">High level only</button>
+  <button data-f="UG">Low level only</button>
+  <button id="ul" class="on">Drawing underlay</button>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--hl)"></i>High level (H/L)</span>
+    <span><i class="sw" style="background:repeating-linear-gradient(90deg,var(--ll) 0 7px,transparent 7px 11px)"></i>Low level (L/L, underground)</span>
+    <span><i class="sw" style="background:var(--main)"></i>6" main sewer</span>
+    <span><i class="dot" style="background:var(--drop)"></i>Drop H/L → L/L</span>
+    <span><i class="dot" style="border:2px solid var(--drop)"></i>Stack from above</span>
+    <span><i class="dot" style="background:var(--co)"></i>Clean-out</span>
+  </div>
+</div>
+<div class="stats" id="stats"></div>
+<div id="wrap">
+  <svg id="svg"></svg>
+  <div id="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zfit">Fit</button></div>
+  <div id="tip"></div>
+</div>
+<div class="tablewrap"><table id="tbl"></table></div>
+
+<script>
+const D=__DATA__;
+const UNDERLAY="data:image/jpeg;base64,__UNDERLAY__";
+const TYPE={soil:['Soil','#e53935'],waste:['Waste','#1fd5ee'],kwaste:['K.Waste','#7fa9b0'],vent:['Vent','#e040fb'],main:['6" main','#6d7378']};
+const $=id=>document.getElementById(id);
+$('hlv').textContent=D.hl.toFixed(2);
+const pipes=[...D.runs,...D.gtb.map(p=>({...p,gtb:true})),...D.main.map(p=>({...p,isMain:true}))];
+let filter='all', hot=null;
+
+// stats
+const sum=f=>pipes.filter(f).reduce((a,p)=>a+p.len,0);
+const hlLen=sum(p=>p.lvl==='HL'), llLen=sum(p=>p.lvl==='UG'&&!p.isMain), mainLen=sum(p=>p.isMain);
+const drops=D.stacks.filter(s=>Object.values(s.codes).some(c=>c==='TB'||c==='FATB'));
+$('stats').innerHTML=[
+  [hlLen.toFixed(1)+' m','High-level pipe',`${pipes.filter(p=>p.lvl==='HL').length} runs, hung from the slab`,'var(--hl)'],
+  [llLen.toFixed(1)+' m','Low-level branch pipe',`${pipes.filter(p=>p.lvl==='UG'&&!p.isMain).length} runs, underground`,'var(--ll)'],
+  [mainLen.toFixed(1)+' m','6" main sewer','MH-01 → municipality MH','var(--main)'],
+  [drops.length,'Drop points','where pipes go down to L/L','var(--drop)']
+].map(([v,l,s,c])=>`<div class="stat" style="border-left:4px solid ${c}"><b>${v}</b>${l}<br><small>${s}</small></div>`).join('');
+
+// plan
+const svg=$('svg'), NS='http://www.w3.org/2000/svg';
+const el=(n,a,p=svg)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e;};
+const U=D.UL;
+const img=el('image',{href:UNDERLAY,x:U.x0,y:U.z0,width:U.x1-U.x0,height:U.z1-U.z0,opacity:.45,preserveAspectRatio:'none'});
+const gP=el('g',{}), gN=el('g',{}), gL=el('g',{});
+pipes.forEach((p,i)=>{
+  const cls='pipe '+(p.isMain?'main UG':p.lvl);
+  p.el=el('polyline',{class:cls,points:p.pts.map(q=>q.join(',')).join(' '),'data-i':i},gP);
+  p.el.addEventListener('mouseenter',e=>setHot(i,e)); p.el.addEventListener('mousemove',e=>tipAt(e));
+  p.el.addEventListener('mouseleave',()=>setHot(null)); p.el.addEventListener('click',()=>{setHot(i);rowOf(i)?.scrollIntoView({block:'nearest'});});
+});
+D.gt.forEach(g=>el('rect',{class:'gt',x:g.x-0.225,y:g.z-0.225,width:0.45,height:0.45},gN));
+D.mh.forEach(m=>{el('rect',{class:'mh',x:m.x-0.45,y:m.z-0.45,width:0.9,height:0.9},gN);
+  el('text',{x:m.x,y:m.z+1.25,'font-size':0.6,'text-anchor':'middle',fill:'currentColor','font-weight':700},gL).textContent=m.id;});
+el('rect',{class:'mh',x:D.mun.x-0.6,y:D.mun.z-0.6,width:1.2,height:1.2},gN);
+D.stacks.forEach(s=>{const codes=Object.values(s.codes); if(codes.includes('FX')) return;
+  const isDrop=codes.some(c=>c==='TB'||c==='FATB');
+  el('circle',{class:isDrop?'drop':'src',cx:s.x,cy:s.z,r:isDrop?0.26:0.2},gN);
+  el('text',{x:s.x,y:s.z-0.42,'font-size':0.36,'text-anchor':'middle',fill:'currentColor','font-weight':600},gL).textContent=s.id;});
+D.cos.forEach(c=>el('circle',{class:'co',cx:c.x,cy:c.z,r:0.1},gN));
+svg.style.color=getComputedStyle(document.documentElement).getPropertyValue('--ink');
+
+// pan / zoom
+let vb=[U.x0,U.z0,U.x1-U.x0,U.z1-U.z0]; const full=[...vb];
+const setVB=()=>svg.setAttribute('viewBox',vb.join(' ')); setVB();
+function zoomAt(f,cx,cy){ const r=svg.getBoundingClientRect(), s=Math.max(vb[2]/r.width,vb[3]/r.height);
+  const ox=vb[0]+(vb[2]-r.width*s)/2, oy=vb[1]+(vb[3]-r.height*s)/2;
+  const wx=ox+(cx-r.left)*s, wy=oy+(cy-r.top)*s;
+  vb=[wx-(wx-vb[0])*f, wy-(wy-vb[1])*f, vb[2]*f, vb[3]*f]; setVB(); }
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY);},{passive:false});
+let pan=null;
+svg.addEventListener('pointerdown',e=>{pan={x:e.clientX,y:e.clientY,vb:[...vb]};svg.classList.add('drag');svg.setPointerCapture(e.pointerId);});
+svg.addEventListener('pointermove',e=>{ if(!pan) return; const r=svg.getBoundingClientRect(), s=Math.max(vb[2]/r.width,vb[3]/r.height);
+  vb[0]=pan.vb[0]-(e.clientX-pan.x)*s; vb[1]=pan.vb[1]-(e.clientY-pan.y)*s; setVB();});
+const endPan=()=>{pan=null;svg.classList.remove('drag');}; svg.addEventListener('pointerup',endPan); svg.addEventListener('pointercancel',endPan);
+const mid=()=>{const r=svg.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];};
+$('zin').onclick=()=>zoomAt(1/1.4,...mid()); $('zout').onclick=()=>zoomAt(1.4,...mid()); $('zfit').onclick=()=>{vb=[...full];setVB();};
+
+// table
+const lvlName=l=>l==='HL'?'High level':'Low level';
+function table(){
+  const rows=pipes.map((p,i)=>({p,i})).filter(({p})=>filter==='all'||p.lvl===filter)
+    .sort((a,b)=>(a.p.lvl===b.p.lvl?0:a.p.lvl==='HL'?-1:1));
+  $('tbl').innerHTML='<tr><th>Pipe</th><th>Level</th><th>Type</th><th>From</th><th>To</th><th class="n">Length m</th><th class="n">Level start → end</th></tr>'+
+    rows.map(({p,i})=>`<tr data-i="${i}"><td><b>${p.id}</b></td><td><span class="tag ${p.lvl}">${p.lvl==='HL'?'H/L':'L/L'}</span> ${lvlName(p.lvl)}</td>
+      <td><span class="t" style="background:${TYPE[p.type][1]}"></span>${p.isMain?'6"Ø main':'4"Ø '+TYPE[p.type][0]}</td><td>${p.from}</td><td>${p.to}</td>
+      <td class="n">${p.len.toFixed(2)}</td><td class="n">${p.e0.toFixed(2)} → ${p.e1.toFixed(2)}</td></tr>`).join('');
+  $('tbl').querySelectorAll('tr[data-i]').forEach(tr=>{tr.onmouseenter=()=>setHot(+tr.dataset.i);tr.onmouseleave=()=>setHot(null);tr.onclick=()=>focusPipe(+tr.dataset.i);});
+}
+const rowOf=i=>$('tbl').querySelector(`tr[data-i="${i}"]`);
+function focusPipe(i){ const xs=pipes[i].pts.map(q=>q[0]), zs=pipes[i].pts.map(q=>q[1]);
+  const x0=Math.min(...xs)-2,x1=Math.max(...xs)+2,z0=Math.min(...zs)-2,z1=Math.max(...zs)+2; vb=[x0,z0,x1-x0,z1-z0]; setVB(); setHot(i);
+  $('wrap').scrollIntoView({behavior:'smooth',block:'nearest'}); }
+const tip=$('tip');
+function tipAt(e){ const r=$('wrap').getBoundingClientRect(); tip.style.left=Math.min(e.clientX-r.left+14,r.width-290)+'px'; tip.style.top=(e.clientY-r.top+14)+'px'; }
+function setHot(i,e){
+  if(hot!=null){pipes[hot].el.classList.remove('hot'); rowOf(hot)?.classList.remove('hot');}
+  hot=i; if(i==null){tip.style.display='none';return;}
+  const p=pipes[i]; p.el.classList.add('hot'); rowOf(i)?.classList.add('hot'); p.el.parentNode.appendChild(p.el);
+  tip.innerHTML=`<b>${p.id}</b> · <span class="tag ${p.lvl}">${p.lvl==='HL'?'H/L':'L/L'}</span><br>${p.isMain?'6"Ø main sewer':'4"Ø '+TYPE[p.type][0]} · ${p.len.toFixed(2)} m<br>${p.from} → ${p.to}<br>Level ${p.e0.toFixed(2)} → ${p.e1.toFixed(2)} m`;
+  tip.style.display='block'; if(e) tipAt(e);
+}
+function applyFilter(){ pipes.forEach(p=>p.el.classList.toggle('hide',filter!=='all'&&p.lvl!==filter)); table(); }
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===b));applyFilter();});
+$('ul').onclick=()=>{const on=img.style.display==='none';img.style.display=on?'':'none';$('ul').classList.toggle('on',on);};
+applyFilter();
+</script>
+</body>
+</html>
