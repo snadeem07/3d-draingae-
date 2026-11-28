@@ -46,6 +46,7 @@ tr{cursor:pointer}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
 #warns{max-height:260px;overflow:auto}
 #warns div{padding:3px 0;border-bottom:1px dashed var(--line)}
+#vedit.on{background:#cf222e;border-color:#cf222e;color:#fff}
 #toolbar{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
 #hint{position:absolute;bottom:8px;left:10px;color:var(--muted);font-size:11px;z-index:2;background:var(--panel);padding:3px 8px;border-radius:6px;border:1px solid var(--line)}
 .lbl{position:absolute;transform:translate(-50%,-120%);font-size:11px;font-weight:600;padding:1px 5px;border-radius:4px;
@@ -53,7 +54,7 @@ tr{cursor:pointer}
 .lbl.err{border-color:#cf222e;color:#cf222e}.lbl.warn{border-color:#b7791f;color:#8a5a00}
 .lbl.small{font-weight:500;font-size:10px;opacity:.9}
 .lbl.below{transform:translate(-50%,40%)}
-.lbl.co{background:#fff8c4;border-color:#c9a400;color:#5c4a00;font-size:9px;font-weight:700;padding:0 3px}
+.lbl.co{background:#fff1f0;border-color:#e53935;color:#b71c1c;font-size:9px;font-weight:700;padding:0 3px}
 .lbl.st{background:rgba(29,35,48,.82);color:#fff;border-color:transparent;font-size:9px;font-weight:600}
 #labels{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
 .legend{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:12px}
@@ -70,6 +71,7 @@ tr{cursor:pointer}
 <div id="app">
   <div id="view">
     <div id="toolbar">
+      <button id="vedit" title="Turn on to move manholes, pipes, stacks and clean-outs">✎ Edit</button>
       <button id="v3d" class="on">3D</button>
       <button id="vplan">Plan</button>
       <button id="vsec" class="on" title="Long section MH-01 → Municipality MH (vertical exaggerated)">Long section</button>
@@ -77,7 +79,7 @@ tr{cursor:pointer}
       <button id="vsite" title="Grey uPVC as installed on site / colour by pipe type">Site view</button>
     </div>
     <div id="labels"></div>
-    <div id="hint">Click to select · drag to move · arrow keys nudge · Esc deselect · Ctrl+Z undo · right-drag pans</div>
+    <div id="hint">Click an item to select it and orbit around it · ✎ Edit to move things · right-drag pans · wheel zooms</div>
   </div>
   <div id="sec"><svg id="secsvg"></svg></div>
   <aside id="side">
@@ -1200,9 +1202,9 @@ const wz=py=>(py-1357)/PX;
 
 const TYPES={
   soil:{name:'4"Ø Soil',c:0xe53935,css:'#e53935'},
-  waste:{name:'4"Ø Waste',c:0x00b8d4,css:'#00b8d4'},
-  kwaste:{name:'4"Ø K.Waste',c:0x00897b,css:'#00897b'},
-  vent:{name:'4"Ø Vent',c:0xc51bd9,css:'#c51bd9'}
+  waste:{name:'4"Ø Waste',c:0x1fd5ee,css:'#1fd5ee'},
+  kwaste:{name:'4"Ø K.Waste',c:0x7fa9b0,css:'#7fa9b0'},
+  vent:{name:'4"Ø Vent',c:0xe040fb,css:'#e040fb'}
 };
 const OFF={soil:-0.165,vent:-0.055,waste:0.055,kwaste:0.165}; // pipe spacing inside a stack group (m)
 const CODE={FA:'from above',TB:'to below',TA:'to above',FB:'from below',FATB:'from above, to below',FX:'fixture at floor'};
@@ -1327,7 +1329,7 @@ function defaults(){
 
 let M; const LS_KEY='drainage3d_c62_v3';
 try{ const s=localStorage.getItem(LS_KEY); M = s?JSON.parse(s):defaults(); }catch(e){ M=defaults(); }
-const ui = {vs:1, step:0.05, sel:null, showSec:true,
+const ui = {vs:1, step:0.05, sel:null, showSec:true, edit:false,
   site:false, layers:{slab:true,supports:true,underlay:true,building:true,basement:true,labels:true,soil:true,waste:true,kwaste:true,vent:true,main:true,gt:true,co:true,pits:true}};
 const history=[];
 function snapshot(){ history.push(JSON.stringify(M)); if(history.length>100) history.shift(); }
@@ -1456,7 +1458,7 @@ const mats={
   concrete:std(0x9aa3ad,{transparent:true,opacity:0.55,roughness:0.9}),
   cover:std(0x2f343b,{roughness:0.6,metalness:0.4}),
   water:std(0x6b4f2a),
-  main:std(0xef8a17), mainWarn:std(0xe0b000), mainErr:std(0xd0302f),
+  main:std(0x6d7378,{roughness:0.45}), mainWarn:std(0xe0b000), mainErr:std(0xd0302f),
   gt:std(0x2e9e5b,{transparent:true,opacity:0.8}),
   sel:std(0x1f6feb,{emissive:0x1f3a8a,transparent:true,opacity:0.35,depthWrite:false}),
   wall:std(0xb8c2cc,{transparent:true,opacity:0.16,depthWrite:false}),
@@ -1465,7 +1467,7 @@ const mats={
   slab:std(0xffffff,{transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false}),
   hit:new THREE.MeshBasicMaterial({visible:false}),
   mun:std(0x6c5ce7,{transparent:true,opacity:0.55}),
-  co:std(0xffd400,{roughness:0.3,metalness:0.2}), fco:std(0xc9a400,{roughness:0.3}),
+  co:std(0xe53935,{roughness:0.3,metalness:0.1}), fco:std(0x1fd5ee,{roughness:0.3}),
   handle:std(0xffffff,{emissive:0x333333}),
   upvc:std(0xa4a9ae,{roughness:0.42}), collar:std(0x8b9197,{roughness:0.45}),
   clamp:std(0x5f666e,{roughness:0.35,metalness:0.6}), rod:std(0x8a8f94,{roughness:0.3,metalness:0.7}),
@@ -1531,6 +1533,7 @@ function chamber(g,x,z,size,cl,il,wallMat){
   g.add(box(t,hh,size,wallMat,x-(size+t)/2,yc,z)); g.add(box(t,hh,size,wallMat,x+(size+t)/2,yc,z));
   g.add(box(o,Y(0.15),o,wallMat,x,Y(bot+0.075),z));
   g.add(box(o*0.98,0.04,o*0.98,mats.cover,x,Y(cl)+0.02,z));
+  const fr=box(o+0.02,hh+0.01,o+0.02,mats.hit,x,yc,z); g.add(edges(fr,0x1aa39a));
   const hit=box(o,Math.max(hh,0.3),o,mats.hit,x,yc,z); g.add(hit); return hit;
 }
 
@@ -1591,7 +1594,7 @@ function buildDyn(){
     [[r.from,pts[0]],[r.to,pts[pts.length-1]]].forEach(([ref,p])=>{ if(!ref.includes(':')) dyn.add(ring(p,UP,rp*1.45,0.2,collarMat(r.type))); });
     if(ui.sel&&(ui.sel.kind==='run'||ui.sel.kind==='v')&&ui.sel.i===k){
       for(let i=1;i<pts.length;i++) dyn.add(cyl(pts[i-1],pts[i],rp*1.9,mats.sel,10));
-      pts.slice(1,-1).forEach((q,j)=>dyn.add(pick(ball(q,0.11,mats.handle),{kind:'v',i:k,j})));
+      if(ui.edit) pts.slice(1,-1).forEach((q,j)=>dyn.add(pick(ball(q,0.11,mats.handle),{kind:'v',i:k,j})));
     }
   });
   R.verts.forEach(v=>{
@@ -1655,7 +1658,7 @@ function drawSection(){
   for(let v=Math.ceil(lo/stp)*stp; v<=hi+1e-9; v+=stp){ s+=`<line x1="${padL}" x2="${W-padR}" y1="${sy(v)}" y2="${sy(v)}" stroke="${line}"/>`;
     s+=`<text x="${padL-6}" y="${sy(v)+3}" font-size="10" fill="${mut}" text-anchor="end">${v.toFixed(1)}</text>`; }
   s+=`<polyline fill="none" stroke="#2e9e5b" stroke-width="1.5" stroke-dasharray="5 3" points="${nodes.map((n,i)=>sx(ch[i])+','+sy(n.cl)).join(' ')}"/>`;
-  R.pipes.forEach((p,i)=>{const a=nodes[i],b=nodes[i+1], col=p.lvl==='err'?'#d0302f':p.lvl==='warn'?'#d4a000':'#ef8a17';
+  R.pipes.forEach((p,i)=>{const a=nodes[i],b=nodes[i+1], col=p.lvl==='err'?'#d0302f':p.lvl==='warn'?'#d4a000':'#6d7378';
     s+=`<polygon fill="${col}" fill-opacity=".35" stroke="${col}" stroke-width="1.5" points="${sx(ch[i])},${sy(a.il)} ${sx(ch[i+1])},${sy(b.il)} ${sx(ch[i+1])},${sy(b.il+p.D)} ${sx(ch[i])},${sy(a.il+p.D)}"/>`;
     const mx=(sx(ch[i])+sx(ch[i+1]))/2;
     s+=`<text x="${mx}" y="${H-22}" font-size="10" fill="${ink}" text-anchor="middle">${p.len.toFixed(2)} m</text>`;
@@ -1672,7 +1675,7 @@ const $=id=>document.getElementById(id);
 const fmtS=s=>s>0?'1:'+Math.round(1/s):'—', abs=v=>(v+M.datum).toFixed(2);
 function legend(){
   const items=[['soil',TYPES.soil.css,'4"Ø Soil'],['waste',TYPES.waste.css,'4"Ø Waste'],['kwaste',TYPES.kwaste.css,'4"Ø K.Waste'],['vent',TYPES.vent.css,'4"Ø Vent'],
-    ['main','#ef8a17','6"Ø main + MH'],['gt','#2e9e5b','Gully traps'],['co','#ffd400','CO (H/L) / FCO'],['pits','#455a64','Pits & channels']];
+    ['main','#6d7378','6"Ø main + MH'],['gt','#2e9e5b','Gully traps'],['co','#e53935','CO (H/L) / FCO'],['pits','#455a64','Pits & channels']];
   $('legend').innerHTML=items.map(([k,c,t])=>`<label><input type="checkbox" data-lk="${k}" ${ui.layers[k]?'checked':''}><i style="background:${c}"></i>${t}</label>`).join('');
   $('legend').querySelectorAll('input').forEach(i=>i.onchange=()=>{ui.layers[i.dataset.lk]=i.checked;update(false);});
 }
@@ -1689,7 +1692,7 @@ function panel(){
   const w=R.warns; $('warns').innerHTML = w.length? w.map(x=>`<div class="${x.lvl}">${x.lvl==='err'?'✖':'⚠'} ${x.msg}</div>`).join('') : '<div class="ok">✔ All checks pass</div>';
   selPanel();
 }
-const field=(label,key,obj,step,dis)=>`<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${(+obj[key]).toFixed(3)}" ${dis?'disabled':''}></div>`;
+const field=(label,key,obj,step,dis)=>`<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${(+obj[key]).toFixed(3)}" ${dis||!ui.edit?'disabled':''}></div>`;
 const info=(l,v)=>`<div class="row"><label>${l}</label><span>${v}</span></div>`;
 function selPanel(){
   const b=$('selbox'), s=ui.sel;
@@ -1710,8 +1713,8 @@ function selPanel(){
     h=`<b>${o.id}</b> · <span style="color:${TYPES[o.type].css}">${TYPES[o.type].name}</span> · ${o.lvl==='HL'?'High level (H/L)':'Underground (U/G)'}`+
       info('From',refName(o.from))+info('To',refName(o.to))+info('Length',`${r.len.toFixed(2)} m`)+
       info('Level start → end',`${r.e0.toFixed(3)} → ${r.e1.toFixed(3)}`)+info('Absolute',`${abs(r.e0)} → ${abs(r.e1)}`)+info('Slope',`1:${o.lvl==='HL'?M.hslope:M.bslope}`)+info('Bends',o.pts.length)+
-      `<div class="row"><button id="addb">Add bend</button><button id="delb" ${s.kind==='v'?'':'disabled'}>Remove selected bend</button></div>`+
-      `<div class="sub">Drag the pipe to shift it; drag a white handle to move a bend.</div>`;
+      (ui.edit?`<div class="row"><button id="addb">Add bend</button><button id="delb" ${s.kind==='v'?'':'disabled'}>Remove selected bend</button></div>`+
+      `<div class="sub">Drag the pipe to shift it; drag a white handle to move a bend.</div>`:'');
     if(s.kind==='v'){ const p=o.pts[s.j]; h+=field(`Bend ${s.j+1} X`,'bx',{bx:p[0]},0.01)+field(`Bend ${s.j+1} Y (north)`,'bz',{bz:-p[1]},0.01); } }
   else if(s.kind==='co'){o=M.cos[s.i];
     h=`<b>${o.id}</b> · ${o.lvl==='HL'?'Clean-out at high level (CO H/L)':'Floor clean-out (FCO)'}`+info('Level / on pipe',`${R.coPos[s.i].e.toFixed(2)} · ${R.coPos[s.i].snap?R.coPos[s.i].run:'not on a pipe'}`)+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
@@ -1719,10 +1722,12 @@ function selPanel(){
   else if(s.kind==='mun'){o=M.mun;
     h=`<b>Municipality manhole</b> <span class="assumed">CHECK CL</span>`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
       field('Cover level (absolute)','clAbs',o,0.01)+field('Invert level (absolute)','ilAbs',o,0.01)+`<div class="sub">Drawing: CL 25.80, GL 24.84, IL 24.24 – CL vs GL inconsistent.</div>`;}
-  h+=`<div class="row" style="margin-top:6px"><button data-n="-1,0">◀</button><button data-n="0,-1">▲</button><button data-n="0,1">▼</button><button data-n="1,0">▶</button><span class="sub">nudge ${ui.step} m</span></div>`;
+  h+=ui.edit?`<div class="row" style="margin-top:6px"><button data-n="-1,0">◀</button><button data-n="0,-1">▲</button><button data-n="0,1">▼</button><button data-n="1,0">▶</button><span class="sub">nudge ${ui.step} m</span></div>`
+    :`<div class="sub" style="margin-top:6px">View mode – click <b>✎ Edit</b> to move or change this item.</div>`;
   b.innerHTML=h;
   b.querySelectorAll('input[data-k]').forEach(inp=>inp.onchange=()=>{snapshot();const k=inp.dataset.k,v=+inp.value;
     if(k==='zN') o.z=-v; else if(k==='bx') o.pts[s.j][0]=v; else if(k==='bz') o.pts[s.j][1]=-v; else o[k]=v; update();});
+  b.querySelectorAll('select[data-k]').forEach(se=>{se.disabled=!ui.edit;});
   b.querySelectorAll('select[data-k]').forEach(se=>se.onchange=()=>{snapshot();const v=se.value;o[se.dataset.k]=isNaN(+v)?v:+v;update();});
   b.querySelectorAll('button[data-n]').forEach(bt=>bt.onclick=()=>{const [dx,dz]=bt.dataset.n.split(',').map(Number);nudge(dx,dz);});
   const ab=$('addb'); if(ab) ab.onclick=()=>{snapshot();const p=R.runs[s.i].p;let bi=1,bl=0;for(let i=1;i<p.length;i++){const l=dist(p[i-1],p[i]);if(l>bl){bl=l;bi=i;}}
@@ -1739,7 +1744,7 @@ function moveSel(dx,dz){
   if(o){o.x=r3(o.x+dx);o.z=r3(o.z+dz);}
 }
 function select(s){ui.sel=s;update(false);}
-function nudge(dx,dz){ if(!ui.sel) return; snapshot(); moveSel(dx*ui.step,dz*ui.step); update(); }
+function nudge(dx,dz){ if(!ui.sel||!ui.edit) return; snapshot(); moveSel(dx*ui.step,dz*ui.step); update(); }
 
 const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); let drag=null;
 function setMouse(e){const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;}
@@ -1748,9 +1753,23 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   const hits=ray.intersectObjects(pickables,false); if(!hits.length) return;
   const hit=hits.find(h=>h.object.userData.kind==='v')||hits[0];
   ui.sel={...hit.object.userData};
-  const plane=new THREE.Plane(new V3(0,1,0),-hit.point.y), p=new V3(); ray.ray.intersectPlane(plane,p);
-  drag={plane,last:p.clone(),moved:false}; controls.enabled=false;
-  renderer.domElement.setPointerCapture(e.pointerId); update(false);
+  clickInfo={x:e.clientX,y:e.clientY,point:hit.point.clone()};
+  if(ui.edit){
+    const plane=new THREE.Plane(new V3(0,1,0),-hit.point.y), p=new V3(); ray.ray.intersectPlane(plane,p);
+    drag={plane,last:p.clone(),moved:false}; controls.enabled=false;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
+  update(false);
+});
+let clickInfo=null;
+// clicked point becomes the orbit / zoom centre (animated so the view does not jump)
+const pivotMark=new THREE.Mesh(new THREE.SphereGeometry(0.07,14,10),new THREE.MeshBasicMaterial({color:0x1f6feb,depthTest:false,transparent:true,opacity:0.9}));
+pivotMark.renderOrder=999; scene.add(pivotMark);
+let pivotAnim=null;
+function setPivot(p){ pivotAnim={from:controls.target.clone(),to:p.clone(),t0:performance.now()}; }
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(clickInfo&&Math.hypot(e.clientX-clickInfo.x,e.clientY-clickInfo.y)<6) setPivot(clickInfo.point);
+  clickInfo=null;
 });
 renderer.domElement.addEventListener('pointermove',e=>{
   if(!drag) return; setMouse(e); ray.setFromCamera(mouse,camera);
@@ -1786,10 +1805,11 @@ $('vsec').onclick=()=>{ui.showSec=!ui.showSec;$('vsec').classList.toggle('on',ui
 let curView='3d';
 function setView(kind){
   curView=kind; $('v3d').classList.toggle('on',kind==='3d'); $('vplan').classList.toggle('on',kind==='plan');
-  const cx=19.6,cz=-5.5; controls.target.set(cx,Y(0.5),cz);
+  pivotAnim=null; const cx=19.6,cz=-5.5; controls.target.set(cx,Y(0.5),cz);
   if(kind==='plan') camera.position.set(cx,42,cz+0.01); else camera.position.set(cx-14,24,cz+30);
   controls.update(); render();
 }
+$('vedit').onclick=()=>{ui.edit=!ui.edit;$('vedit').classList.toggle('on',ui.edit);$('vedit').textContent=ui.edit?'✎ Editing – click to stop':'✎ Edit';update(false);};
 $('vsite').onclick=()=>{ui.site=!ui.site;$('vsite').classList.toggle('on',ui.site);update(false);};
 $('v3d').onclick=()=>setView('3d'); $('vplan').onclick=()=>setView('plan'); $('vfit').onclick=()=>setView(curView);
 
@@ -1802,7 +1822,11 @@ function update(persist=true,fast=false){
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();render();}
 let raf=0; function render(){ if(!raf) raf=requestAnimationFrame(()=>{raf=0;renderer.render(scene,camera);placeLabels();}); }
 controls.addEventListener('change',render);
-(function loop(){controls.update();requestAnimationFrame(loop);})();
+(function loop(){
+  if(pivotAnim){ const k=Math.min(1,(performance.now()-pivotAnim.t0)/280), s=k*k*(3-2*k);
+    controls.target.lerpVectors(pivotAnim.from,pivotAnim.to,s); if(k>=1) pivotAnim=null; render(); }
+  pivotMark.position.copy(controls.target);
+  controls.update(); requestAnimationFrame(loop);})();
 addEventListener('resize',()=>{resize();drawSection();});
 themeBg(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',themeBg);
 legend(); bindInputs(); resize(); update(false); setView('3d');
