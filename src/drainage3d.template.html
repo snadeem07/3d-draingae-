@@ -18,11 +18,11 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
   font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-#app{display:grid;grid-template-columns:1fr 380px;grid-template-rows:1fr auto;height:100vh}
+#app{display:grid;grid-template-columns:1fr 390px;grid-template-rows:1fr auto;height:100vh}
 #view{position:relative;grid-column:1;grid-row:1;overflow:hidden;min-height:300px}
 #view canvas{display:block}
 #side{grid-column:2;grid-row:1/3;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px 14px}
-#sec{grid-column:1;grid-row:2;background:var(--panel);border-top:1px solid var(--line);height:230px;position:relative}
+#sec{grid-column:1;grid-row:2;background:var(--panel);border-top:1px solid var(--line);height:220px;position:relative}
 #sec.hidden{display:none}
 #sec svg{width:100%;height:100%;display:block}
 h1{font-size:15px;margin:0 0 2px}
@@ -35,6 +35,7 @@ input[type=number].sm{width:72px}
 button{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--chip);color:var(--ink);font:inherit;cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
 .assumed{font-size:10px;font-weight:700;color:var(--warn);border:1px solid var(--warn);border-radius:4px;padding:0 4px;margin-left:4px}
 table{border-collapse:collapse;width:100%;font-size:12px}
 th,td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:right;white-space:nowrap}
@@ -43,16 +44,21 @@ th{color:var(--muted);font-weight:600}
 tr.sel td{background:var(--chip)}
 tr{cursor:pointer}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+#warns{max-height:260px;overflow:auto}
 #warns div{padding:3px 0;border-bottom:1px dashed var(--line)}
 #toolbar{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
 #hint{position:absolute;bottom:8px;left:10px;color:var(--muted);font-size:11px;z-index:2;background:var(--panel);padding:3px 8px;border-radius:6px;border:1px solid var(--line)}
 .lbl{position:absolute;transform:translate(-50%,-120%);font-size:11px;font-weight:600;padding:1px 5px;border-radius:4px;
-  background:rgba(255,255,255,.85);color:#1d2330;border:1px solid #c9ced8;pointer-events:none;white-space:nowrap}
+  background:rgba(255,255,255,.88);color:#1d2330;border:1px solid #c9ced8;pointer-events:none;white-space:nowrap}
 .lbl.err{border-color:#cf222e;color:#cf222e}.lbl.warn{border-color:#b7791f;color:#8a5a00}
-.lbl.small{font-weight:500;font-size:10px;opacity:.85}
+.lbl.small{font-weight:500;font-size:10px;opacity:.9}
 .lbl.below{transform:translate(-50%,40%)}
-#labels{position:absolute;inset:0;pointer-events:none;z-index:1}
-.secbar{position:absolute;bottom:4px;right:10px;font-size:11px;color:var(--muted)}
+.lbl.co{background:#fff8c4;border-color:#c9a400;color:#5c4a00;font-size:9px;font-weight:700;padding:0 3px}
+.lbl.st{background:rgba(29,35,48,.82);color:#fff;border-color:transparent;font-size:9px;font-weight:600}
+#labels{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:12px}
+.legend i{width:18px;height:6px;border-radius:3px;display:inline-block}
+.legend label{display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink)}
 @media (max-width:820px){
   #app{grid-template-columns:1fr;grid-template-rows:55vh auto auto;height:auto}
   #side{grid-column:1;grid-row:3;border-left:0;border-top:1px solid var(--line)}
@@ -70,37 +76,24 @@ tr{cursor:pointer}
       <button id="vfit">Fit</button>
     </div>
     <div id="labels"></div>
-    <div id="hint">Click to select · drag to move · arrow keys nudge · right-drag pans · wheel zooms</div>
+    <div id="hint">Click to select · drag to move · arrow keys nudge · Esc deselect · Ctrl+Z undo · right-drag pans</div>
   </div>
   <div id="sec"><svg id="secsvg"></svg></div>
   <aside id="side">
-    <h1>Sewer network – Plot C62, Al Shahamah</h1>
-    <div class="sub">Basement + Ground · 6" uPVC Class 16 main · levels in m</div>
+    <h1>Drainage network – Plot C62, Al Shahamah</h1>
+    <div class="sub">Basement + Ground · routes traced from sewer drawing R01 · levels in m (±0.00 = GF FFL)</div>
 
-    <h2>Levels &amp; rules</h2>
-    <div class="row"><label>Level mode</label>
-      <select id="mode"><option value="schedule">Schedule (manual IL)</option><option value="auto">Auto from outfall</option></select></div>
-    <div class="row"><label>±0.00 = absolute level <span class="assumed">ASSUMED</span></label><input id="datum" type="number" step="0.01"></div>
-    <div class="row"><label>Main pipe min slope 1 :</label><input id="slope" type="number" step="1"></div>
-    <div class="row"><label>Branch slope 1 : <span class="assumed">ASSUMED</span></label><input id="bslope" type="number" step="1"></div>
-    <div class="row"><label>Manhole depth min / max (m)</label><input id="dmin" class="sm" type="number" step="0.05"><input id="dmax" class="sm" type="number" step="0.1"></div>
-    <div class="row"><label>Min cover over pipe (m) <span class="assumed">ASSUMED</span></label><input id="cmin" type="number" step="0.05"></div>
-    <div class="row"><label>Basement floor level <span class="assumed">ASSUMED</span></label><input id="bfl" type="number" step="0.05"></div>
-
-    <h2>Display</h2>
-    <div class="row"><label>Vertical scale</label>
-      <select id="vs"><option value="1">×1 (true)</option><option value="2">×2</option><option value="3">×3</option><option value="5">×5</option></select></div>
-    <div class="row"><label>Nudge step (m)</label><input id="step" type="number" step="0.01"></div>
-    <div class="row">
+    <h2>Layers</h2>
+    <div class="legend" id="legend"></div>
+    <div class="row" style="margin-top:6px">
       <button data-layer="underlay" class="on">Drawing</button>
       <button data-layer="building" class="on">Building</button>
       <button data-layer="basement" class="on">Basement</button>
-      <button data-layer="branches" class="on">Branches</button>
       <button data-layer="labels" class="on">Labels</button>
     </div>
 
     <h2>Selected</h2>
-    <div id="selbox" class="sub">Nothing selected. Click a manhole, gully trap or stack.</div>
+    <div id="selbox" class="sub"></div>
 
     <h2>Manhole schedule (live)</h2>
     <table id="sched"></table>
@@ -108,10 +101,28 @@ tr{cursor:pointer}
     <h2>Checks</h2>
     <div id="warns"></div>
 
+    <h2>Levels &amp; rules</h2>
+    <div class="row"><label>Level mode</label>
+      <select id="mode"><option value="schedule">Schedule (manual IL)</option><option value="auto">Auto from outfall</option></select></div>
+    <div class="row"><label>±0.00 = absolute level <span class="assumed">ASSUMED</span></label><input id="datum" type="number" step="0.01"></div>
+    <div class="row"><label>Main pipe min slope 1 :</label><input id="slope" type="number" step="1"></div>
+    <div class="row"><label>U/G branch slope 1 : (4" min 1:100)</label><input id="bslope" type="number" step="1"></div>
+    <div class="row"><label>High-level (H/L) pipe level <span class="assumed">ASSUMED</span></label><input id="hl" type="number" step="0.05"></div>
+    <div class="row"><label>H/L pipe slope 1 :</label><input id="hslope" type="number" step="1"></div>
+    <div class="row"><label>GF floor-to-floor (stack top) <span class="assumed">ASSUMED</span></label><input id="ftf" type="number" step="0.05"></div>
+    <div class="row"><label>Manhole depth min / max (m)</label><input id="dmin" class="sm" type="number" step="0.05"><input id="dmax" class="sm" type="number" step="0.1"></div>
+    <div class="row"><label>Min cover over pipe (m) <span class="assumed">ASSUMED</span></label><input id="cmin" type="number" step="0.05"></div>
+    <div class="row"><label>Basement floor level <span class="assumed">ASSUMED</span></label><input id="bfl" type="number" step="0.05"></div>
+
+    <h2>Display</h2>
+    <div class="row"><label>Vertical scale</label>
+      <select id="vs"><option value="1">×1 (true)</option><option value="2">×2</option><option value="3">×3</option></select></div>
+    <div class="row"><label>Nudge step (m)</label><input id="step" type="number" step="0.01"></div>
+
     <h2>File</h2>
     <div class="row"><button id="undo">Undo</button><button id="reset">Reset to drawing</button></div>
-    <div class="sub" style="margin-top:8px">Positions from drawing R01 (MH spacing exact from schedule). Basement extent, datum, branch slopes, stack positions and municipality connection are
-      <span class="assumed">ASSUMED</span> until confirmed. Edits auto-save in this browser.</div>
+    <div class="sub" style="margin-top:8px">Manhole spacing and levels from the manhole schedule. Stack, pipe, clean-out and fixture positions traced from the PDF (±5–10 cm).
+      Values tagged <span class="assumed">ASSUMED</span> await confirmation. Edits auto-save in this browser.</div>
   </aside>
 </div>
 
@@ -123,46 +134,169 @@ __ORBIT__
 </script>
 <script>
 const UNDERLAY_SRC = "data:image/jpeg;base64,__UNDERLAY__";
-// Underlay world extents (m). Origin = MH-01 centre, +X east along sewer, +Z south (toward road).
+// World: origin = MH-01 centre, +X east along the sewer, +Z south (toward road), Y up (m, ±0.00 = GF FFL).
 const UL = {x0:-2.258, x1:42.170, z0:-15.952, z1:3.958};
-const PX = 41.19; // px per metre on the 110 dpi render used for calibration
+const PX = 41.19;                         // px per metre on the 110 dpi calibration render
+const MHX=[0,10.08,18.08,25.38,30.48,39.18], MHPX=[213,627,957,1257,1467,1827];
+function wx(px){ // piecewise through manhole positions so traced items stay locked to the scheduled MH spacing
+  let i=0; while(i<MHPX.length-2 && px>MHPX[i+1]) i++;
+  return MHX[i]+(px-MHPX[i])*(MHX[i+1]-MHX[i])/(MHPX[i+1]-MHPX[i]);
+}
+const wz=py=>(py-1357)/PX;
 
-/* ---------------- default model ---------------- */
+const TYPES={
+  soil:{name:'4"Ø Soil',c:0xe53935,css:'#e53935'},
+  waste:{name:'4"Ø Waste',c:0x00b8d4,css:'#00b8d4'},
+  kwaste:{name:'4"Ø K.Waste',c:0x00897b,css:'#00897b'},
+  vent:{name:'4"Ø Vent',c:0xc51bd9,css:'#c51bd9'}
+};
+const OFF={soil:-0.165,vent:-0.055,waste:0.055,kwaste:0.165}; // pipe spacing inside a stack group (m)
+const CODE={FA:'from above',TB:'to below',TA:'to above',FB:'from below',FATB:'from above, to below',FX:'fixture at floor'};
+
+/* ---------------- default model (traced) ---------------- */
 function defaults(){
-  const mhx=[0,10.08,18.08,25.38,30.48,39.18];
-  const mhpx=[213,627,957,1257,1467,1827];
-  const il=[-0.15,-0.25,-0.33,-0.40,-0.45,-0.53];
-  const vent=[1,0,1,1,0,1];
-  const mh=mhx.map((x,i)=>({id:`MH-0${i+1}`,x,z:0,cl:0.30,il:il[i],size:0.6,vent:!!vent[i]}));
-  const rel=(i,px)=>mhx[i]+(px-mhpx[i])/PX, zz=py=>(py-1357)/PX;
-  const gtDef=[[0,198],[0,226],[1,605],[1,637],[2,918],[2,945],[3,1222],[3,1248],[4,1440],[4,1468],[5,1832]];
-  const gt=gtDef.map(([i,px],k)=>({id:`GT-${String(k+1).padStart(2,'0')}`,mh:i,x:rel(i,px),z:zz(1313),cl:0.30,size:0.45}));
-  const stDef=[[0,195,1165],[1,262,1165],[2,630,1150],[3,662,1160],[4,915,1150],[5,968,1150],[6,1225,1150],[7,1262,1150],[8,1450,1060],[9,1470,1200],[10,1800,1165]];
-  const st=stDef.map(([g,px,py],k)=>({id:`ST-${String(k+1).padStart(2,'0')}`,gt:g,x:rel(gt[g].mh,px),z:zz(py)}));
+  const P=(px,py)=>[wx(px),wz(py)];
+  const il=[-0.15,-0.25,-0.33,-0.40,-0.45,-0.53], vent=[1,0,1,1,0,1];
+  const mh=MHX.map((x,i)=>({id:`MH-0${i+1}`,x,z:0,cl:0.30,il:il[i],size:0.6,vent:!!vent[i]}));
+  const gtPx=[[0,198],[0,226],[1,605],[1,637],[2,918],[2,945],[3,1222],[3,1248],[4,1440],[4,1468],[5,1832]];
+  const gt=gtPx.map(([i,px],k)=>({id:`GT-${String(k+1).padStart(2,'0')}`,mh:i,x:wx(px),z:wz(1313),cl:0.30,size:0.45}));
+
+  const stacks=[];
+  const S=(id,name,px,py,codes)=>stacks.push({id,name,x:wx(px),z:wz(py),codes});
+  // Cluster MH-01
+  S('S1A','Shop 01 stack',258,1029,{soil:'FA',vent:'TA',waste:'FA',kwaste:'FA'});
+  S('S1C','Fire command rm stack',267,1172,{soil:'FA',vent:'TA',waste:'FA',kwaste:'FA'});
+  S('S1B','Staircase 1 drop',197,1167,{soil:'TB',vent:'FB',waste:'TB',kwaste:'TB'});
+  // Cluster MH-02 (Shop 02 shaft, diverted at high level through pump room)
+  S('S2L','Shop 02 shaft W',619,970,{soil:'FA',vent:'TA',waste:'FA'});
+  S('S2K','Shop 02 shaft K.W',635,963,{kwaste:'FA'});
+  S('S2R','Shop 02 shaft E',653,970,{soil:'FA',vent:'TA',waste:'FA'});
+  S('S2B','Shop 02 shaft collector',632,1042,{soil:'FA',vent:'TA',waste:'FA',kwaste:'FA'});
+  S('S2S','Shop 03 stack',665,1165,{soil:'FA',vent:'TA',waste:'FA',kwaste:'FA'});
+  S('S2D','Pump room drop',628,1185,{soil:'TB',vent:'FB',waste:'TB',kwaste:'TB'});
+  // Cluster MH-03
+  S('W3','Guard WC',917,978,{soil:'FX'});
+  S('F3','Guard bathroom FT',915,964,{waste:'FX'});
+  S('S3T','Security rm stack',1017,955,{soil:'FA',vent:'TA',waste:'FA'});
+  S('S3B','Entrance lobby drop',990,1000,{soil:'TB',vent:'FB',waste:'TB',kwaste:'TB'});
+  S('K3A','Lobby waste F/A (N)',973,1043,{waste:'FA'});
+  S('K3B','Lobby waste F/A (S)',973,1153,{waste:'FA'});
+  // Cluster MH-04
+  S('S4T','Telephone rm shaft',1195,972,{soil:'FA',vent:'TA',waste:'FA'});
+  S('K4','Telephone rm K.W',1212,987,{kwaste:'FA'});
+  S('L4','Lift lobby waste F/A',1215,1150,{waste:'FA'});
+  S('S4G','Garbage rm drop',1258,1153,{soil:'TB',vent:'FB',waste:'TB',kwaste:'TB'});
+  // Cluster MH-05
+  S('S5A','Shop 04 stack',1390,1160,{soil:'FA',vent:'TA',waste:'FA'});
+  S('K5','Shop 04 K.W',1378,1161,{kwaste:'FA'});
+  S('S5B','Shop 05 stack',1458,1063,{soil:'FATB',vent:'TA',waste:'FATB',kwaste:'FATB'});
+  // Cluster MH-06
+  S('S6','Staircase 2 stack',1797,1167,{soil:'FA',vent:'TA',waste:'FA',kwaste:'FA'});
+  S('W6A','Toilet 1 WC',1812,1201,{soil:'FX'});
+  S('W6B','Toilet 2 WC',1809,1260,{soil:'FX'});
+  S('F6A','Toilet 1 FT',1815,1178,{waste:'FX'});
+  S('F6B','Toilet 2 FT',1810,1237,{waste:'FX'});
+
+  const runs=[]; let n=1;
+  const R=(type,lvl,from,to,pts)=>runs.push({id:`P${String(n++).padStart(2,'0')}`,type,lvl,from,to,pts:pts.map(([a,b])=>P(a,b))});
+  // MH-01
+  R('soil','HL','S1A','S2B',[[270,1022],[600,1022],[612,1030]]);
+  R('waste','HL','S1A','S2B',[[270,1008],[606,1008],[618,1024]]);
+  R('kwaste','HL','S1A','S2B',[[270,1015],[603,1015],[615,1027]]);
+  R('soil','HL','S1C','S1B',[[255,1178],[205,1178]]);
+  R('waste','HL','S1C','S1B',[[255,1184],[210,1184]]);
+  R('kwaste','HL','S1C','S1B',[[255,1190],[215,1190]]);
+  R('soil','UG','S1B','mh:0',[[189,1290]]);
+  R('waste','UG','S1B','gt:0',[[198,1290]]);
+  R('kwaste','UG','S1B','gt:1',[[208,1285],[222,1298]]);
+  // MH-02
+  ['soil','waste'].forEach(t=>{R(t,'HL','S2L','S2B',[]);R(t,'HL','S2R','S2B',[]);});
+  R('kwaste','HL','S2K','S2B',[]);
+  ['soil','waste','kwaste'].forEach(t=>R(t,'HL','S2B','S2D',[]));
+  ['soil','waste','kwaste'].forEach(t=>R(t,'HL','S2S','S2D',[[648,1148]]));
+  R('soil','UG','S2D','mh:1',[[622,1290]]);
+  R('waste','UG','S2D','gt:2',[[608,1290]]);
+  R('kwaste','UG','S2D','gt:3',[[636,1290]]);
+  // MH-03
+  R('soil','UG','W3','mh:2',[[917,1290],[945,1300]]);
+  R('waste','UG','F3','gt:4',[[927,966],[927,1290],[918,1298]]);
+  ['soil','waste'].forEach(t=>R(t,'HL','S3T','S3B',[[1004,975]]));
+  ['soil','waste'].forEach((t,k)=>R(t,'HL','S4T','S3B',[[1185,973+k*8],[1003,973+k*8]]));
+  R('kwaste','HL','K4','S3B',[[1212,989],[1003,989]]);
+  R('soil','UG','S3B','mh:2',[[948,1035],[948,1290]]);
+  R('waste','UG','S3B','gt:4',[[935,1040],[935,1290],[920,1300]]);
+  R('kwaste','UG','S3B','gt:5',[[965,1040],[965,1290],[947,1300]]);
+  R('waste','UG','K3A','gt:5',[[978,1048],[978,1290],[950,1302]]);
+  R('waste','UG','K3B','gt:5',[[978,1160],[978,1292]]);
+  // MH-04
+  ['soil','waste','kwaste'].forEach((t,k)=>R(t,'HL','S6','S4G',[[1785,1165+k*10],[1300,1165+k*10],[1278,1158]]));
+  R('soil','HL','S5A','S4G',[[1372,1195],[1300,1195]]);
+  R('waste','HL','S5A','S4G',[[1366,1200],[1300,1200]]);
+  R('kwaste','HL','K5','S4G',[[1360,1190],[1300,1190]]);
+  R('waste','UG','L4','gt:6',[[1227,1158],[1227,1295]]);
+  R('soil','UG','S4G','mh:3',[[1268,1290]]);
+  R('waste','UG','S4G','gt:6',[[1242,1170],[1242,1290],[1226,1300]]);
+  R('kwaste','UG','S4G','gt:7',[[1253,1290]]);
+  // MH-05
+  R('soil','UG','S5B','mh:4',[[1454,1075],[1454,1290],[1462,1300]]);
+  R('waste','UG','S5B','gt:8',[[1470,1078],[1470,1180],[1446,1290]]);
+  R('kwaste','UG','S5B','gt:9',[[1490,1075],[1490,1290],[1472,1300]]);
+  // MH-06
+  R('soil','UG','W6A','mh:5',[[1824,1203],[1824,1300]]);
+  R('soil','UG','W6B','mh:5',[[1824,1262],[1824,1300]]);
+  R('waste','UG','F6A','gt:10',[[1830,1180],[1830,1300]]);
+  R('waste','UG','F6B','gt:10',[[1830,1239],[1830,1300]]);
+
+  const cos=[]; let c=1;
+  const C=(px,py,lvl)=>cos.push({id:(lvl==='HL'?'CO-':'FCO-')+String(c++).padStart(2,'0'),x:wx(px),z:wz(py),lvl});
+  [[247,1007],[247,1015],[257,1022],[227,1192],[273,1182],[277,1190],
+   [625,956],[640,972],[607,1000],[622,1000],[608,1012],[625,1127],[640,1155],[612,1175],
+   [984,962],[978,972],[1001,972],[967,975],[1188,983],[1293,1197],[1293,1203],
+   [1470,1065],[1490,1075],[1807,1187]].forEach(([a,b])=>C(a,b,'HL'));
+  [[935,1023],[948,1023],[1827,1178],[1824,1193]].forEach(([a,b])=>C(a,b,'FL'));
+
+  const pits=[
+    {name:'Pit for domestic tank 1.0×1.0×0.8',x:wx(432),z:wz(1146),w:1.0,d:1.0,depth:0.8},
+    {name:'Pit for fire water tank 1.0×1.0×0.8',x:wx(579),z:wz(1098),w:1.0,d:1.0,depth:0.8},
+    {name:'Sump pit 600×600 under elevator',x:wx(1149),z:wz(1216),w:0.6,d:0.6,depth:1.2},
+    {name:'Grating channel 2500×300×150',x:wx(600),z:wz(1269),w:2.5,d:0.3,depth:0.15},
+    {name:'Grating channel 2500×300×150',x:wx(1245),z:wz(1269),w:2.5,d:0.3,depth:0.15}
+  ];
   return {
-    datum:24.84, slope:100, bslope:60, dmin:0.40, dmax:3.0, cmin:0.25, bfl:-3.00, mode:'schedule',
+    datum:24.84, slope:100, bslope:100, hl:3.00, hslope:100, ftf:4.50, dmin:0.40, dmax:3.0, cmin:0.25, bfl:-3.00, mode:'schedule',
     mainD:0.160, branchD:0.110,
-    mh, gt, st,
-    mun:{id:'MUN-MH',x:39.18,z:(1452-1357)/PX,clAbs:25.80,ilAbs:24.24,size:0.9},
-    basement:{x:9.0,z:-6.0,w:8.5,d:8.0},
-    sump:{x:(1145-1257)/PX+25.38,z:(1268-1357)/PX,size:0.6,depth:1.2}
+    mh, gt, stacks, runs, cos, pits,
+    mun:{id:'MUN-MH',x:39.18,z:wz(1452),clAbs:25.80,ilAbs:24.24,size:0.9},
+    basement:{x:9.0,z:-6.0,w:8.5,d:8.0}
   };
 }
 
-let M; const LS_KEY='drainage3d_c62_v1';
+let M; const LS_KEY='drainage3d_c62_v3';
 try{ const s=localStorage.getItem(LS_KEY); M = s?JSON.parse(s):defaults(); }catch(e){ M=defaults(); }
-const ui = {vs:1, step:0.05, layers:{underlay:true,building:true,basement:true,branches:true,labels:true}, sel:null, showSec:true};
+const ui = {vs:1, step:0.05, sel:null, showSec:true,
+  layers:{underlay:true,building:true,basement:true,labels:true,soil:true,waste:true,kwaste:true,vent:true,main:true,gt:true,co:true,pits:true}};
 const history=[];
 function snapshot(){ history.push(JSON.stringify(M)); if(history.length>100) history.shift(); }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(M)); }catch(e){} }
 
-/* ---------------- hydraulics / checks ---------------- */
+/* ---------------- references & geometry helpers ---------------- */
 const r3=v=>Math.round(v*1000)/1000, ceil3=v=>Math.ceil(v*1000-1e-6)/1000;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-let R={}; // results
+const stackById=id=>M.stacks.find(s=>s.id===id);
+function refPos(ref,type){
+  if(ref.startsWith('gt:')){const g=M.gt[+ref.slice(3)];return {x:g.x,z:g.z};}
+  if(ref.startsWith('mh:')){const m=M.mh[+ref.slice(3)];return {x:m.x,z:m.z};}
+  const s=stackById(ref); const multi=Object.keys(s.codes).length>1;
+  return {x:s.x+(multi?OFF[type]:0),z:s.z};
+}
+function refName(ref){ if(ref.startsWith('gt:')) return M.gt[+ref.slice(3)].id; if(ref.startsWith('mh:')) return M.mh[+ref.slice(3)].id; const s=stackById(ref); return s?`${s.id} (${s.name})`:ref; }
+function runPts(r){ return [refPos(r.from,r.type),...r.pts.map(([x,z])=>({x,z})),refPos(r.to,r.type)]; }
+function polyLen(p){let L=0;for(let i=1;i<p.length;i++)L+=dist(p[i-1],p[i]);return L;}
 
+/* ---------------- hydraulics / checks ---------------- */
+let R={};
 function compute(){
-  const s=1/M.slope, bs=1/M.bslope, mh=M.mh, n=mh.length;
+  const s=1/M.slope, bs=1/M.bslope, hs=1/M.hslope, mh=M.mh, n=mh.length;
   const munIL=M.mun.ilAbs-M.datum, munCL=M.mun.clAbs-M.datum;
   const L=[]; for(let i=0;i<n-1;i++) L.push(dist(mh[i],mh[i+1]));
   const Lout=dist(mh[n-1],M.mun);
@@ -170,18 +304,17 @@ function compute(){
     mh[n-1].il=ceil3(munIL+Lout*s);
     for(let i=n-2;i>=0;i--) mh[i].il=ceil3(mh[i+1].il+L[i]*s);
   }
-  const warns=[]; const status={};
-  const flag=(id,lvl,msg)=>{warns.push({id,lvl,msg}); if(lvl==='err'||!status[id]) status[id]=lvl==='err'?'err':(status[id]||lvl);};
+  const warns=[], status={};
+  const flag=(id,lvl,msg)=>{warns.push({id,lvl,msg}); status[id]=(lvl==='err'||status[id]==='err')?'err':lvl;};
   const pipes=[];
   for(let i=0;i<n;i++){
-    const a=mh[i], b=i<n-1?mh[i+1]:{...M.mun,il:munIL,cl:munCL,id:M.mun.id};
+    const a=mh[i], b=i<n-1?mh[i+1]:{...M.mun,il:munIL,cl:munCL};
     const len=i<n-1?L[i]:Lout, drop=a.il-b.il, sl=len>0?drop/len:0;
     const p={from:a.id,to:b.id,len,drop,slope:sl,D:M.mainD,lvl:'ok'};
-    if(sl<=0){p.lvl='err';flag(a.id,'err',`${a.id}→${b.id}: pipe falls the wrong way (drop ${drop.toFixed(3)} m)`);}
+    if(sl<=0){p.lvl='err';flag(a.id,'err',`${a.id}→${b.id}: pipe falls the wrong way`);}
     else if(sl<s-1e-9){p.lvl=sl>=s*0.9?'warn':'err';flag(a.id,p.lvl,`${a.id}→${b.id}: slope 1:${Math.round(1/sl)} flatter than 1:${M.slope}`);}
     pipes.push(p);
   }
-  // depth & cover
   mh.forEach(m=>{
     m.depth=m.cl-m.il;
     if(m.depth<M.dmin-1e-9) flag(m.id,'err',`${m.id}: depth ${m.depth.toFixed(2)} m < min ${M.dmin}`);
@@ -190,32 +323,48 @@ function compute(){
     if(cover<M.cmin-1e-9) flag(m.id,'warn',`${m.id}: cover over pipe ${cover.toFixed(2)} m < ${M.cmin}`);
   });
   if(mh[n-1].il<munIL-1e-9) flag(mh[n-1].id,'err',`${mh[n-1].id} invert is below municipality invert`);
-  // gully traps + stacks
   const gts=M.gt.map(g=>{
-    const m=mh[g.mh], lb=dist(g,m);
-    const il=r3(m.il+(M.mainD-M.branchD)+lb*bs);
-    const depth=g.cl-il;
-    if(il+M.branchD>g.cl) flag(g.id,'err',`${g.id}: branch invert above cover level`);
-    return {id:g.id,il,len:lb,depth};
+    const m=mh[g.mh], lb=dist(g,m), il=r3(m.il+(M.mainD-M.branchD)+lb*bs);
+    if(il+M.branchD>g.cl) flag(g.id,'err',`${g.id}: outlet invert above cover level`);
+    return {il,len:lb,depth:g.cl-il};
   });
-  const sts=M.st.map(t=>{
-    const g=M.gt[t.gt], ls=dist(t,g), il=r3(gts[t.gt].il+ls*bs);
-    if(il+M.branchD>0) flag(t.id,'warn',`${t.id}: branch to ${g.id} crown above ±0.00 slab (IL ${il.toFixed(2)})`);
-    return {id:t.id,il,len:ls};
+  // run levels: H/L runs fall at hslope toward their downstream stack; U/G runs fall at bslope into the GT / MH
+  const runs=M.runs.map(r=>{const p=runPts(r);return {p,len:polyLen(p)};});
+  const stHL={}; M.stacks.forEach(st=>stHL[st.id]=M.hl);
+  for(let pass=0;pass<6;pass++){
+    M.runs.forEach((r,k)=>{ if(r.lvl!=='HL') return; const e1=stHL[r.to]??M.hl; runs[k].e1=e1; runs[k].e0=e1+runs[k].len*hs; });
+    M.stacks.forEach(st=>{ let mx=null; M.runs.forEach((r,k)=>{ if(r.lvl==='HL'&&r.from===st.id) mx=Math.max(mx??-1e9,runs[k].e0); }); stHL[st.id]=mx??M.hl; });
+  }
+  M.runs.forEach((r,k)=>{ if(r.lvl!=='UG') return;
+    let e1; if(r.to.startsWith('gt:')) e1=gts[+r.to.slice(3)].il+0.05; else if(r.to.startsWith('mh:')) e1=mh[+r.to.slice(3)].il+(M.mainD-M.branchD); else e1=-0.5;
+    runs[k].e1=e1; runs[k].e0=e1+runs[k].len*bs;
+    if(runs[k].e0+M.branchD>-0.05) flag(r.id,'warn',`${r.id} ${TYPES[r.type].name} U/G from ${r.from}: crown ${(runs[k].e0+M.branchD).toFixed(2)} at/above slab`);
   });
-  // angle rule (note 7): angle between each inlet and the outlet >= 90°
-  const ang=(c,p,q)=>{const ax=p.x-c.x,az=p.z-c.z,bx=q.x-c.x,bz=q.z-c.z;
-    const d=Math.hypot(ax,az)*Math.hypot(bx,bz); if(d===0) return 180;
-    return Math.acos(Math.max(-1,Math.min(1,(ax*bx+az*bz)/d)))*180/Math.PI;};
+  M.runs.forEach((r,k)=>{ if(r.lvl==='HL'&&runs[k].e0>M.ftf-0.25) flag(r.id,'warn',`${r.id} H/L run rises to ${runs[k].e0.toFixed(2)} – near slab above`); });
+  // stack verticals
+  const verts=[];
+  M.stacks.forEach(st=>Object.entries(st.codes).forEach(([t,code])=>{
+    const ev=[]; M.runs.forEach((r,k)=>{ if(r.type!==t) return; if(r.from===st.id) ev.push(runs[k].e0); if(r.to===st.id) ev.push(runs[k].e1); });
+    if(/FA|TA|FB/.test(code)) ev.push(M.ftf);
+    if(code==='FX') ev.push(0.0);
+    if(code==='FB'){ ev.push(M.runs.reduce((m,r,k)=>r.from===st.id&&r.lvl==='UG'?Math.min(m,runs[k].e0):m,-0.3)); }
+    if(code==='TA'){ ev.push(stHL[st.id]); }
+    if(ev.length<2) ev.push(code==='FA'?M.hl:-0.3);
+    const p=refPos(st.id,t); verts.push({st:st.id,type:t,code,x:p.x,z:p.z,y0:Math.min(...ev),y1:Math.max(...ev)});
+  }));
+  // angle rule (general note 7)
+  const ang=(c,p,q)=>{const ax=p.x-c.x,az=p.z-c.z,bx=q.x-c.x,bz=q.z-c.z,d=Math.hypot(ax,az)*Math.hypot(bx,bz);
+    return d===0?180:Math.acos(Math.max(-1,Math.min(1,(ax*bx+az*bz)/d)))*180/Math.PI;};
   mh.forEach((m,i)=>{
-    const out=i<n-1?mh[i+1]:M.mun; const ins=[];
-    if(i>0) ins.push(mh[i-1]);
-    M.gt.forEach(g=>{if(g.mh===i) ins.push(g);});
+    const out=i<n-1?mh[i+1]:M.mun, ins=[];
+    if(i>0) ins.push({id:mh[i-1].id,x:mh[i-1].x,z:mh[i-1].z});
+    M.gt.forEach(g=>{if(g.mh===i) ins.push({id:g.id,x:g.x,z:g.z});});
+    M.runs.forEach((r,k)=>{if(r.to===`mh:${i}`){const p=runs[k].p; ins.push({id:r.id,...p[p.length-2]});}});
     m.minAng=180;
     ins.forEach(p=>{const a=ang(m,p,out); m.minAng=Math.min(m.minAng,a);
       if(a<90-1e-6) flag(m.id,'err',`${m.id}: inlet from ${p.id} at ${a.toFixed(0)}° to outlet (< 90°, note 7)`);});
   });
-  R={pipes,gts,sts,munIL,munCL,Lout,L,warns,status};
+  R={pipes,gts,runs,verts,stHL,munIL,munCL,Lout,warns,status};
 }
 
 /* ---------------- three.js scene ---------------- */
@@ -227,118 +376,128 @@ const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(40,1,0.05,500);
 const controls=new THREE.OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true;
-scene.add(new THREE.HemisphereLight(0xffffff,0x667788,0.85));
-const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(20,40,30); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xffffff,0x667788,0.9));
+const sun=new THREE.DirectionalLight(0xffffff,0.55); sun.position.set(20,40,30); scene.add(sun);
+function themeBg(){ const dark=matchMedia('(prefers-color-scheme: dark)').matches; scene.background=new THREE.Color(dark?0x11151c:0xeef0f3); render(); }
 
-function themeBg(){ const dark=matchMedia('(prefers-color-scheme: dark)').matches; scene.background=new THREE.Color(dark?0x11151c:0xeef0f3); }
-themeBg(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',themeBg);
-
-const Y=v=>v*ui.vs;
-const V3=THREE.Vector3;
+const Y=v=>v*ui.vs, V3=THREE.Vector3;
+const std=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:0.5,...o});
 const mats={
-  concrete:new THREE.MeshStandardMaterial({color:0x9aa3ad,transparent:true,opacity:0.55,roughness:0.9}),
-  cover:new THREE.MeshStandardMaterial({color:0x2f343b,roughness:0.6,metalness:0.4}),
-  water:new THREE.MeshStandardMaterial({color:0x6b4f2a}),
-  pipeOk:new THREE.MeshStandardMaterial({color:0xd9822b,roughness:0.5}),
-  pipeWarn:new THREE.MeshStandardMaterial({color:0xe0b000,roughness:0.5}),
-  pipeErr:new THREE.MeshStandardMaterial({color:0xd0302f,roughness:0.5}),
-  branch:new THREE.MeshStandardMaterial({color:0x8d6e63,roughness:0.6}),
-  stack:new THREE.MeshStandardMaterial({color:0x7b8794,roughness:0.6}),
-  gt:new THREE.MeshStandardMaterial({color:0x2e9e5b,transparent:true,opacity:0.8}),
-  sel:new THREE.MeshStandardMaterial({color:0x1f6feb,emissive:0x1f3a8a,transparent:true,opacity:0.35}),
-  wall:new THREE.MeshStandardMaterial({color:0xb8c2cc,transparent:true,opacity:0.18,depthWrite:false}),
-  base:new THREE.MeshStandardMaterial({color:0x5a7fa8,transparent:true,opacity:0.22,depthWrite:false,side:THREE.DoubleSide}),
-  slab:new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false}),
+  concrete:std(0x9aa3ad,{transparent:true,opacity:0.55,roughness:0.9}),
+  cover:std(0x2f343b,{roughness:0.6,metalness:0.4}),
+  water:std(0x6b4f2a),
+  main:std(0xef8a17), mainWarn:std(0xe0b000), mainErr:std(0xd0302f),
+  gt:std(0x2e9e5b,{transparent:true,opacity:0.8}),
+  sel:std(0x1f6feb,{emissive:0x1f3a8a,transparent:true,opacity:0.35,depthWrite:false}),
+  wall:std(0xb8c2cc,{transparent:true,opacity:0.16,depthWrite:false}),
+  base:std(0x5a7fa8,{transparent:true,opacity:0.2,depthWrite:false,side:THREE.DoubleSide}),
+  pit:std(0x455a64,{transparent:true,opacity:0.45,depthWrite:false}),
+  slab:std(0xffffff,{transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false}),
   hit:new THREE.MeshBasicMaterial({visible:false}),
-  mun:new THREE.MeshStandardMaterial({color:0x6c5ce7,transparent:true,opacity:0.55})
+  mun:std(0x6c5ce7,{transparent:true,opacity:0.55}),
+  co:std(0xffd400,{roughness:0.3,metalness:0.2}), fco:std(0xc9a400,{roughness:0.3}),
+  handle:std(0xffffff,{emissive:0x333333}),
 };
+Object.entries(TYPES).forEach(([k,t])=>{mats[k]=std(t.c,{roughness:0.4});});
 const tex=new THREE.TextureLoader().load(UNDERLAY_SRC,()=>render());
 tex.anisotropy=8; mats.slab.map=tex;
 
 const staticG=new THREE.Group(), dyn=new THREE.Group(); scene.add(staticG,dyn);
 let pickables=[];
-
 function box(w,h,d,mat,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m;}
-function cyl(a,b,r,mat){const d=new V3().subVectors(b,a),len=d.length();
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,Math.max(len,0.001),18),mat);
+function cyl(a,b,r,mat,seg=14){const d=new V3().subVectors(b,a),len=d.length();
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,Math.max(len,0.001),seg),mat);
   m.position.copy(a).addScaledVector(d,0.5); if(len>0) m.quaternion.setFromUnitVectors(new V3(0,1,0),d.normalize()); return m;}
+function ball(p,r,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),mat);m.position.copy(p);return m;}
 function clear(g){ while(g.children.length){const c=g.children.pop(); c.traverse(o=>{if(o.geometry)o.geometry.dispose();}); } }
+function pick(mesh,data){mesh.userData=data;pickables.push(mesh);return mesh;}
 
-function chamber(g,x,z,size,cl,il,wallMat,coverMat){
-  const t=0.15, o=size+2*t, bot=il-0.15, h=cl-bot;
-  const yc=Y(bot+h/2), hh=Y(h);
-  g.add(box(o,hh,t,wallMat,x,yc,z-(size+t)/2));
-  g.add(box(o,hh,t,wallMat,x,yc,z+(size+t)/2));
-  g.add(box(t,hh,size,wallMat,x-(size+t)/2,yc,z));
-  g.add(box(t,hh,size,wallMat,x+(size+t)/2,yc,z));
+function chamber(g,x,z,size,cl,il,wallMat){
+  const t=0.15,o=size+2*t,bot=il-0.15,h=cl-bot,yc=Y(bot+h/2),hh=Y(h);
+  g.add(box(o,hh,t,wallMat,x,yc,z-(size+t)/2)); g.add(box(o,hh,t,wallMat,x,yc,z+(size+t)/2));
+  g.add(box(t,hh,size,wallMat,x-(size+t)/2,yc,z)); g.add(box(t,hh,size,wallMat,x+(size+t)/2,yc,z));
   g.add(box(o,Y(0.15),o,wallMat,x,Y(bot+0.075),z));
-  g.add(box(o*0.98,0.04,o*0.98,coverMat,x,Y(cl)+0.02,z));
+  g.add(box(o*0.98,0.04,o*0.98,mats.cover,x,Y(cl)+0.02,z));
   const hit=box(o,Math.max(hh,0.3),o,mats.hit,x,yc,z); g.add(hit); return hit;
 }
 
 function buildStatic(){
   clear(staticG);
   if(ui.layers.underlay){
-    const w=UL.x1-UL.x0, d=UL.z1-UL.z0;
-    const p=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mats.slab);
-    p.rotation.x=-Math.PI/2; p.position.set((UL.x0+UL.x1)/2,Y(0)-0.002,(UL.z0+UL.z1)/2); p.renderOrder=-1;
-    staticG.add(p);
+    const p=new THREE.Mesh(new THREE.PlaneGeometry(UL.x1-UL.x0,UL.z1-UL.z0),mats.slab);
+    p.rotation.x=-Math.PI/2; p.position.set((UL.x0+UL.x1)/2,Y(0)-0.003,(UL.z0+UL.z1)/2); p.renderOrder=-1; staticG.add(p);
   }
   if(ui.layers.building){
-    const x0=-1.04,x1=40.59,z0=-13.89,z1=-1.82,h=Y(3.0),t=0.2;
-    [[ (x0+x1)/2,z0,x1-x0,t],[(x0+x1)/2,z1,x1-x0,t],[x0,(z0+z1)/2,t,z1-z0],[x1,(z0+z1)/2,t,z1-z0]]
+    const x0=-1.04,x1=40.59,z0=-13.89,z1=-1.82,h=Y(M.ftf),t=0.2;
+    [[(x0+x1)/2,z0,x1-x0,t],[(x0+x1)/2,z1,x1-x0,t],[x0,(z0+z1)/2,t,z1-z0],[x1,(z0+z1)/2,t,z1-z0]]
       .forEach(([x,z,w,d])=>staticG.add(box(w,h,d,mats.wall,x,h/2,z)));
-    const s=M.sump; staticG.add(box(s.size,Y(s.depth),s.size,mats.base,s.x,Y(-s.depth/2),s.z));
   }
+  if(ui.layers.pits) M.pits.forEach(p=>{const m=box(p.w,Y(p.depth),p.d,mats.pit,p.x,Y(-p.depth/2),p.z);staticG.add(m);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xc9a400}));e.position.copy(m.position);staticG.add(e);});
   if(ui.layers.basement){
-    const b=M.basement, h=-M.bfl;
-    const g=box(b.w,Y(h),b.d,mats.base,b.x,Y(M.bfl+h/2),b.z); staticG.add(g);
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(g.geometry),new THREE.LineBasicMaterial({color:0x2b5f9e}));
-    e.position.copy(g.position); staticG.add(e);
+    const b=M.basement,h=-M.bfl, g=box(b.w,Y(h),b.d,mats.base,b.x,Y(M.bfl+h/2),b.z); staticG.add(g);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(g.geometry),new THREE.LineBasicMaterial({color:0x2b5f9e}));e.position.copy(g.position);staticG.add(e);
   }
 }
 
+const isSel=(kind,i)=>!!ui.sel&&ui.sel.kind===kind&&ui.sel.i===i;
+function nearestStack(c){ let best=null,bd=1e9; M.stacks.forEach(s=>{const d=dist(s,c); if(d<bd){bd=d;best=s.id;}}); return best; }
+function coY(c){ return c.lvl==='HL'?(R.stHL[nearestStack(c)]??M.hl)+M.branchD+0.06:0.02; }
 function buildDyn(){
   clear(dyn); pickables=[];
-  const sel=ui.sel;
-  // manholes
-  M.mh.forEach((m,i)=>{
-    const g=new THREE.Group(); dyn.add(g);
-    const st=R.status[m.id];
-    const hit=chamber(g,m.x,m.z,m.size,m.cl,m.il,mats.concrete,mats.cover);
-    hit.userData={kind:'mh',i}; pickables.push(hit);
-    g.add(box(m.size*0.9,Y(0.02)+0.01,m.size*0.9,mats.water,m.x,Y(m.il)+0.01,m.z));
-    if(sel&&sel.kind==='mh'&&sel.i===i) g.add(box(m.size+0.5,Y(m.cl-m.il+0.3),m.size+0.5,mats.sel,m.x,Y((m.cl+m.il-0.3)/2),m.z));
-    if(m.vent) g.add(cyl(new V3(m.x+0.3,Y(m.cl),m.z-0.3),new V3(m.x+0.3,Y(m.cl)+1.5,m.z-0.3),0.05,mats.stack));
+  const rp=M.branchD/2;
+  if(ui.layers.main){
+    M.mh.forEach((m,i)=>{
+      const g=new THREE.Group(); dyn.add(g);
+      pick(chamber(g,m.x,m.z,m.size,m.cl,m.il,mats.concrete),{kind:'mh',i});
+      g.add(box(m.size*0.9,0.012,m.size*0.9,mats.water,m.x,Y(m.il)+0.01,m.z));
+      if(isSel('mh',i)) g.add(box(m.size+0.5,Y(m.cl-m.il+0.3),m.size+0.5,mats.sel,m.x,Y((m.cl+m.il-0.3)/2),m.z));
+      if(m.vent) g.add(cyl(new V3(m.x+0.3,Y(m.cl),m.z-0.3),new V3(m.x+0.3,Y(m.cl)+1.5,m.z-0.3),0.05,mats.vent));
+    });
+    const u=M.mun, g=new THREE.Group(); dyn.add(g);
+    pick(chamber(g,u.x,u.z,u.size,R.munCL,R.munIL,mats.mun),{kind:'mun'});
+    if(ui.sel&&ui.sel.kind==='mun') g.add(box(u.size+0.6,Y(R.munCL-R.munIL+0.3),u.size+0.6,mats.sel,u.x,Y((R.munCL+R.munIL-0.3)/2),u.z));
+    M.mh.forEach((m,i)=>{
+      const b=i<M.mh.length-1?M.mh[i+1]:{x:u.x,z:u.z,il:R.munIL}, p=R.pipes[i], r=M.mainD/2;
+      const mat=p.lvl==='err'?mats.mainErr:p.lvl==='warn'?mats.mainWarn:mats.main;
+      dyn.add(cyl(new V3(m.x,Y(m.il)+r,m.z),new V3(b.x,Y(b.il)+r,b.z),r,mat,18));
+    });
+  }
+  if(ui.layers.gt) M.gt.forEach((g,k)=>{
+    const m=M.mh[g.mh], gr=R.gts[k], bot=gr.il-0.1, h=g.cl-bot;
+    dyn.add(box(g.size,Y(h),g.size,mats.gt,g.x,Y(bot+h/2),g.z));
+    dyn.add(box(g.size,0.03,g.size,mats.cover,g.x,Y(g.cl)+0.015,g.z));
+    dyn.add(pick(box(g.size+0.2,Math.max(Y(h),0.3),g.size+0.2,mats.hit,g.x,Y(bot+h/2),g.z),{kind:'gt',i:k}));
+    if(isSel('gt',k)) dyn.add(box(g.size+0.3,Y(h)+0.2,g.size+0.3,mats.sel,g.x,Y(bot+h/2),g.z));
+    dyn.add(cyl(new V3(g.x,Y(gr.il)+rp,g.z),new V3(m.x,Y(m.il+(M.mainD-M.branchD))+rp,m.z),rp,mats.waste));
   });
-  // municipality MH
-  { const u=M.mun; const g=new THREE.Group(); dyn.add(g);
-    const hit=chamber(g,u.x,u.z,u.size,R.munCL,R.munIL,mats.mun,mats.cover); hit.userData={kind:'mun'}; pickables.push(hit);
-    if(sel&&sel.kind==='mun') g.add(box(u.size+0.6,Y(R.munCL-R.munIL+0.3),u.size+0.6,mats.sel,u.x,Y((R.munCL+R.munIL-0.3)/2),u.z)); }
-  // main pipes
-  M.mh.forEach((m,i)=>{
-    const b=i<M.mh.length-1?M.mh[i+1]:{x:M.mun.x,z:M.mun.z,il:R.munIL};
-    const p=R.pipes[i], r=M.mainD/2;
-    const mat=p.lvl==='err'?mats.pipeErr:p.lvl==='warn'?mats.pipeWarn:mats.pipeOk;
-    dyn.add(cyl(new V3(m.x,Y(m.il)+r,m.z),new V3(b.x,Y(b.il)+r,b.z),r,mat));
+  M.runs.forEach((r,k)=>{
+    if(!ui.layers[r.type]) return;
+    const rr=R.runs[k], p=rr.p, L=rr.len, mat=mats[r.type]; let acc=0;
+    const pts=p.map((q,i)=>{ if(i>0) acc+=dist(p[i-1],q); const e=rr.e0+(rr.e1-rr.e0)*(L>0?acc/L:0); return new V3(q.x,Y(e)+rp,q.z); });
+    for(let i=1;i<pts.length;i++){ dyn.add(cyl(pts[i-1],pts[i],rp,mat,12)); dyn.add(pick(cyl(pts[i-1],pts[i],rp*2.6,mats.hit,6),{kind:'run',i:k})); }
+    for(let i=1;i<pts.length-1;i++) dyn.add(ball(pts[i],rp*1.25,mat));
+    if(ui.sel&&(ui.sel.kind==='run'||ui.sel.kind==='v')&&ui.sel.i===k){
+      for(let i=1;i<pts.length;i++) dyn.add(cyl(pts[i-1],pts[i],rp*1.9,mats.sel,10));
+      pts.slice(1,-1).forEach((q,j)=>dyn.add(pick(ball(q,0.11,mats.handle),{kind:'v',i:k,j})));
+    }
   });
-  // gully traps & stacks
-  M.gt.forEach((g,k)=>{
-    const m=M.mh[g.mh], gr=R.gts[k], r=M.branchD/2;
-    const grp=new THREE.Group(); dyn.add(grp);
-    const h=g.cl-(gr.il-0.1);
-    const body=box(g.size,Y(h),g.size,mats.gt,g.x,Y(gr.il-0.1+h/2),g.z); grp.add(body);
-    grp.add(box(g.size,0.03,g.size,mats.cover,g.x,Y(g.cl)+0.015,g.z));
-    const hit=box(g.size+0.2,Math.max(Y(h),0.3),g.size+0.2,mats.hit,g.x,Y(gr.il-0.1+h/2),g.z); hit.userData={kind:'gt',i:k}; grp.add(hit); pickables.push(hit);
-    if(sel&&sel.kind==='gt'&&sel.i===k) grp.add(box(g.size+0.3,Y(h)+0.2,g.size+0.3,mats.sel,g.x,Y(gr.il-0.1+h/2),g.z));
-    if(ui.layers.branches) grp.add(cyl(new V3(g.x,Y(gr.il)+r,g.z),new V3(m.x,Y(m.il+(M.mainD-M.branchD))+r,m.z),r,mats.branch));
+  R.verts.forEach(v=>{
+    if(!ui.layers[v.type]) return;
+    dyn.add(cyl(new V3(v.x,Y(v.y0)+rp,v.z),new V3(v.x,Y(v.y1)+rp,v.z),rp,mats[v.type],12));
+    if(v.code==='FX') dyn.add(box(0.16,0.03,0.16,mats[v.type],v.x,Y(0)+0.015,v.z));
   });
-  if(ui.layers.branches) M.st.forEach((t,k)=>{
-    const g=M.gt[t.gt], sr=R.sts[k], gr=R.gts[t.gt], r=M.branchD/2;
-    dyn.add(cyl(new V3(t.x,Y(sr.il)+r,t.z),new V3(g.x,Y(gr.il)+r,g.z),r,mats.branch));
-    const v=cyl(new V3(t.x,Y(sr.il),t.z),new V3(t.x,Y(3.0),t.z),r,mats.stack); dyn.add(v);
-    const hit=box(0.35,Y(3.0-sr.il),0.35,mats.hit,t.x,Y((3.0+sr.il)/2),t.z); hit.userData={kind:'st',i:k}; dyn.add(hit); pickables.push(hit);
-    if(sel&&sel.kind==='st'&&sel.i===k) dyn.add(box(0.4,Y(3.0-sr.il),0.4,mats.sel,t.x,Y((3.0+sr.il)/2),t.z));
+  M.stacks.forEach((st,k)=>{
+    const vs=R.verts.filter(v=>v.st===st.id); if(!vs.length) return;
+    const y0=Math.min(...vs.map(v=>v.y0)), y1=Math.max(...vs.map(v=>v.y1)), w=vs.length>1?0.5:0.25;
+    dyn.add(pick(box(w,Y(y1-y0)+0.2,0.28,mats.hit,st.x,Y((y0+y1)/2),st.z),{kind:'st',i:k}));
+    if(isSel('st',k)) dyn.add(box(w+0.1,Y(y1-y0)+0.3,0.36,mats.sel,st.x,Y((y0+y1)/2),st.z));
+  });
+  if(ui.layers.co) M.cos.forEach((c,k)=>{
+    const y=Y(coY(c));
+    dyn.add(c.lvl==='HL'?cyl(new V3(c.x,y-0.06,c.z),new V3(c.x,y+0.06,c.z),0.075,mats.co,12):box(0.18,0.03,0.18,mats.fco,c.x,y,c.z));
+    dyn.add(pick(box(0.3,0.3,0.3,mats.hit,c.x,y,c.z),{kind:'co',i:k}));
+    if(isSel('co',k)) dyn.add(ball(new V3(c.x,y,c.z),0.2,mats.sel));
   });
 }
 
@@ -348,9 +507,11 @@ function buildLabels(){
   labelsEl.innerHTML=''; labelItems=[];
   if(!ui.layers.labels) return;
   const add=(txt,x,y,z,cls)=>{const d=document.createElement('div');d.className='lbl '+(cls||'');d.textContent=txt;labelsEl.appendChild(d);labelItems.push({d,p:new V3(x,y,z)});};
-  M.mh.forEach(m=>add(`${m.id}  D ${(m.depth*100).toFixed(0)} cm`,m.x,Y(m.cl)+0.6,m.z,R.status[m.id]));
-  add('MUNICIPALITY MH',M.mun.x,Y(R.munCL)+0.7,M.mun.z,'small');
-  M.gt.forEach(g=>add(g.id,g.x,Y(g.cl),g.z,'small below '+(R.status[g.id]||'')));
+  if(ui.layers.main){ M.mh.forEach(m=>add(`${m.id}  D ${(m.depth*100).toFixed(0)} cm`,m.x,Y(m.cl)+0.7,m.z+0.6,R.status[m.id]));
+    add('MUNICIPALITY MH',M.mun.x,Y(R.munCL)+0.7,M.mun.z,'small'); }
+  if(ui.layers.gt) M.gt.forEach(g=>add(g.id,g.x,Y(g.cl),g.z,'small below '+(R.status[g.id]||'')));
+  M.stacks.forEach(st=>{ if(!Object.values(st.codes).includes('FX')) add(st.id,st.x,Y(M.ftf)+0.15,st.z,'st'); });
+  if(ui.layers.co) M.cos.forEach(c=>add(c.lvl==='HL'?'CO H/L':'FCO',c.x,Y(coY(c))+0.25,c.z,'co'));
   if(ui.layers.basement) add(`BASEMENT ${M.bfl.toFixed(2)} (extent ASSUMED)`,M.basement.x,Y(0)+0.4,M.basement.z,'small warn');
 }
 function placeLabels(){
@@ -363,109 +524,120 @@ function placeLabels(){
 /* ---------------- long section (SVG) ---------------- */
 function drawSection(){
   const svg=document.getElementById('secsvg'); if(!ui.showSec) return;
-  const W=svg.clientWidth||800,H=svg.clientHeight||220, padL=60,padR=30,padT=28,padB=46;
-  const nodes=M.mh.map(m=>({id:m.id,cl:m.cl,il:m.il,size:m.size})); nodes.push({id:'MUN',cl:R.munCL,il:R.munIL,size:M.mun.size});
+  const W=svg.clientWidth||800,H=svg.clientHeight||220,padL=60,padR=30,padT=30,padB=40;
+  const nodes=M.mh.map(m=>({id:m.id,cl:m.cl,il:m.il})); nodes.push({id:'MUN',cl:R.munCL,il:R.munIL});
   const ch=[0]; R.pipes.forEach(p=>ch.push(ch[ch.length-1]+p.len));
-  const tot=ch[ch.length-1]||1;
-  const lo=Math.min(...nodes.map(n=>n.il))-0.25, hi=Math.max(...nodes.map(n=>n.cl))+0.15;
+  const tot=ch[ch.length-1]||1, lo=Math.min(...nodes.map(n=>n.il))-0.25, hi=Math.max(...nodes.map(n=>n.cl))+0.15;
   const sx=c=>padL+c/tot*(W-padL-padR), sy=v=>padT+(hi-v)/(hi-lo)*(H-padT-padB);
-  const css=getComputedStyle(document.documentElement);
-  const ink=css.getPropertyValue('--ink').trim(), mut=css.getPropertyValue('--muted').trim(), line=css.getPropertyValue('--line').trim();
-  let s='';
-  const stp=(hi-lo)>0.9?0.2:0.1; for(let v=Math.ceil(lo/stp)*stp; v<=hi+1e-9; v+=stp){ s+=`<line x1="${padL}" x2="${W-padR}" y1="${sy(v)}" y2="${sy(v)}" stroke="${line}" stroke-width="1"/>`;
+  const css=getComputedStyle(document.documentElement), ink=css.getPropertyValue('--ink').trim(), mut=css.getPropertyValue('--muted').trim(), line=css.getPropertyValue('--line').trim();
+  let s=''; const stp=(hi-lo)>0.9?0.2:0.1;
+  for(let v=Math.ceil(lo/stp)*stp; v<=hi+1e-9; v+=stp){ s+=`<line x1="${padL}" x2="${W-padR}" y1="${sy(v)}" y2="${sy(v)}" stroke="${line}"/>`;
     s+=`<text x="${padL-6}" y="${sy(v)+3}" font-size="10" fill="${mut}" text-anchor="end">${v.toFixed(1)}</text>`; }
   s+=`<polyline fill="none" stroke="#2e9e5b" stroke-width="1.5" stroke-dasharray="5 3" points="${nodes.map((n,i)=>sx(ch[i])+','+sy(n.cl)).join(' ')}"/>`;
-  R.pipes.forEach((p,i)=>{const a=nodes[i],b=nodes[i+1];
-    const col=p.lvl==='err'?'#d0302f':p.lvl==='warn'?'#d4a000':'#d9822b';
+  R.pipes.forEach((p,i)=>{const a=nodes[i],b=nodes[i+1], col=p.lvl==='err'?'#d0302f':p.lvl==='warn'?'#d4a000':'#ef8a17';
     s+=`<polygon fill="${col}" fill-opacity=".35" stroke="${col}" stroke-width="1.5" points="${sx(ch[i])},${sy(a.il)} ${sx(ch[i+1])},${sy(b.il)} ${sx(ch[i+1])},${sy(b.il+p.D)} ${sx(ch[i])},${sy(a.il+p.D)}"/>`;
     const mx=(sx(ch[i])+sx(ch[i+1]))/2;
-    s+=`<text x="${mx}" y="${H-24}" font-size="10" fill="${ink}" text-anchor="middle">${p.len.toFixed(2)} m</text>`;
-    s+=`<text x="${mx}" y="${H-11}" font-size="10" fill="${col==='#d9822b'?mut:col}" text-anchor="middle" font-weight="600">1:${p.slope>0?Math.round(1/p.slope):'∞'}</text>`;
-  });
-  nodes.forEach((n,i)=>{const x=sx(ch[i]),hw=4;
-    s+=`<rect x="${x-hw}" y="${sy(n.cl)}" width="${hw*2}" height="${sy(n.il-0.15)-sy(n.cl)}" fill="none" stroke="${ink}" stroke-width="1.2"/>`;
-    s+=`<text x="${x}" y="${padT-14}" font-size="10" font-weight="600" fill="${ink}" text-anchor="middle">${n.id}</text>`;
-    s+=`<text x="${x}" y="${padT-3}" font-size="9" fill="${mut}" text-anchor="middle">CL ${n.cl.toFixed(2)} / IL ${n.il.toFixed(2)}</text>`;
-  });
+    s+=`<text x="${mx}" y="${H-22}" font-size="10" fill="${ink}" text-anchor="middle">${p.len.toFixed(2)} m</text>`;
+    s+=`<text x="${mx}" y="${H-9}" font-size="10" fill="${p.lvl==='ok'?mut:col}" text-anchor="middle" font-weight="600">1:${p.slope>0?Math.round(1/p.slope):'∞'}</text>`;});
+  nodes.forEach((n,i)=>{const x=sx(ch[i]);
+    s+=`<rect x="${x-4}" y="${sy(n.cl)}" width="8" height="${sy(n.il-0.15)-sy(n.cl)}" fill="none" stroke="${ink}" stroke-width="1.2"/>`;
+    s+=`<text x="${x}" y="${padT-16}" font-size="10" font-weight="600" fill="${ink}" text-anchor="middle">${n.id}</text>`;
+    s+=`<text x="${x}" y="${padT-5}" font-size="9" fill="${mut}" text-anchor="middle">CL ${n.cl.toFixed(2)} / IL ${n.il.toFixed(2)}</text>`;});
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.innerHTML=s;
 }
 
 /* ---------------- side panel ---------------- */
 const $=id=>document.getElementById(id);
-const fmtS=s=>s>0?'1:'+Math.round(1/s):'—';
-function abs(v){return (v+M.datum).toFixed(2);}
+const fmtS=s=>s>0?'1:'+Math.round(1/s):'—', abs=v=>(v+M.datum).toFixed(2);
+function legend(){
+  const items=[['soil',TYPES.soil.css,'4"Ø Soil'],['waste',TYPES.waste.css,'4"Ø Waste'],['kwaste',TYPES.kwaste.css,'4"Ø K.Waste'],['vent',TYPES.vent.css,'4"Ø Vent'],
+    ['main','#ef8a17','6"Ø main + MH'],['gt','#2e9e5b','Gully traps'],['co','#ffd400','CO (H/L) / FCO'],['pits','#455a64','Pits & channels']];
+  $('legend').innerHTML=items.map(([k,c,t])=>`<label><input type="checkbox" data-lk="${k}" ${ui.layers[k]?'checked':''}><i style="background:${c}"></i>${t}</label>`).join('');
+  $('legend').querySelectorAll('input').forEach(i=>i.onchange=()=>{ui.layers[i.dataset.lk]=i.checked;update(false);});
+}
 function panel(){
-  // schedule
   let h='<tr><th>MH</th><th>CL</th><th>IL</th><th>Depth</th><th>Dist</th><th>Slope</th><th>IL abs</th></tr>';
-  M.mh.forEach((m,i)=>{const p=i>0?R.pipes[i-1]:null; const st=R.status[m.id]||'ok';
-    const sel=ui.sel&&ui.sel.kind==='mh'&&ui.sel.i===i;
-    h+=`<tr data-i="${i}" class="${sel?'sel':''}"><td class="${st}">${m.id}</td><td>${m.cl.toFixed(2)}</td><td>${m.il.toFixed(2)}</td><td>${(m.depth*100).toFixed(0)}</td>
+  M.mh.forEach((m,i)=>{const p=i>0?R.pipes[i-1]:null, st=R.status[m.id]||'ok';
+    h+=`<tr data-i="${i}" class="${isSel('mh',i)?'sel':''}"><td class="${st}">${m.id}</td><td>${m.cl.toFixed(2)}</td><td>${m.il.toFixed(2)}</td><td>${(m.depth*100).toFixed(0)}</td>
       <td>${p?p.len.toFixed(2):'–'}</td><td class="${p?p.lvl:''}">${p?fmtS(p.slope):'–'}</td><td>${abs(m.il)}</td></tr>`;});
   const po=R.pipes[R.pipes.length-1];
   h+=`<tr data-mun="1"><td>MUN-MH</td><td>${R.munCL.toFixed(2)}</td><td>${R.munIL.toFixed(2)}</td><td>${((R.munCL-R.munIL)*100).toFixed(0)}</td><td>${po.len.toFixed(2)}</td><td class="${po.lvl}">${fmtS(po.slope)}</td><td>${M.mun.ilAbs.toFixed(2)}</td></tr>`;
-  const tb=$('sched'); tb.innerHTML=h;
-  tb.querySelectorAll('tr[data-i]').forEach(tr=>tr.onclick=()=>select({kind:'mh',i:+tr.dataset.i}));
-  tb.querySelector('tr[data-mun]').onclick=()=>select({kind:'mun'});
-  // warnings
+  $('sched').innerHTML=h;
+  $('sched').querySelectorAll('tr[data-i]').forEach(tr=>tr.onclick=()=>select({kind:'mh',i:+tr.dataset.i}));
+  $('sched').querySelector('tr[data-mun]').onclick=()=>select({kind:'mun'});
   const w=R.warns; $('warns').innerHTML = w.length? w.map(x=>`<div class="${x.lvl}">${x.lvl==='err'?'✖':'⚠'} ${x.msg}</div>`).join('') : '<div class="ok">✔ All checks pass</div>';
   selPanel();
 }
-function field(label,key,obj,step,disabled){
-  return `<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${(+obj[key]).toFixed(3)}" ${disabled?'disabled':''}></div>`;
-}
+const field=(label,key,obj,step,dis)=>`<div class="row"><label>${label}</label><input type="number" step="${step}" data-k="${key}" value="${(+obj[key]).toFixed(3)}" ${dis?'disabled':''}></div>`;
+const info=(l,v)=>`<div class="row"><label>${l}</label><span>${v}</span></div>`;
 function selPanel(){
-  const b=$('selbox'), s=ui.sel; if(!s){b.innerHTML='<span class="sub">Nothing selected. Click a manhole, gully trap or stack.</span>';return;}
+  const b=$('selbox'), s=ui.sel;
+  if(!s){b.innerHTML='Nothing selected. Click a manhole, gully trap, stack, pipe or clean-out.';return;}
   let o,h='';
   if(s.kind==='mh'){o=M.mh[s.i];
-    h=`<b>${o.id}</b> · ${o.size*1000}×${o.size*1000} mm${o.vent?' · vent pipe':''}`+
-      field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+field('Cover level CL','cl',o,0.01)+
-      field('Invert level IL'+(M.mode==='auto'?' (auto)':''),'il',o,0.01,M.mode==='auto')+
-      `<div class="row"><label>Depth (CL − IL)</label><b>${o.depth.toFixed(3)} m</b></div>`+
-      `<div class="row"><label>Absolute CL / IL</label>${abs(o.cl)} / ${abs(o.il)}</div>`+
-      `<div class="row"><label>Smallest inlet angle</label>${o.minAng.toFixed(0)}°</div>`;}
+    h=`<b>${o.id}</b> · ${o.size*1000}×${o.size*1000} mm${o.vent?' · vent pipe':''}`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
+      field('Cover level CL','cl',o,0.01)+field('Invert level IL'+(M.mode==='auto'?' (auto)':''),'il',o,0.01,M.mode==='auto')+
+      info('Depth (CL − IL)',`<b>${o.depth.toFixed(3)} m</b>`)+info('Absolute CL / IL',`${abs(o.cl)} / ${abs(o.il)}`)+info('Smallest inlet angle',`${o.minAng.toFixed(0)}°`);}
   else if(s.kind==='gt'){o=M.gt[s.i]; const r=R.gts[s.i];
     h=`<b>${o.id}</b> → ${M.mh[o.mh].id}`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+field('Cover level','cl',o,0.01)+
-      `<div class="row"><label>Outlet IL (auto)</label>${r.il.toFixed(3)}</div><div class="row"><label>Branch length / slope</label>${r.len.toFixed(2)} m / 1:${M.bslope}</div>`+
+      info('Outlet IL (auto)',r.il.toFixed(3))+info('Depth',`${r.depth.toFixed(2)} m`)+info('Outlet length / slope',`${r.len.toFixed(2)} m / 1:${M.bslope}`)+
       `<div class="row"><label>Connect to</label><select data-k="mh">${M.mh.map((m,i)=>`<option value="${i}" ${i===o.mh?'selected':''}>${m.id}</option>`).join('')}</select></div>`;}
-  else if(s.kind==='st'){o=M.st[s.i]; const r=R.sts[s.i];
-    h=`<b>${o.id}</b> (4" stack, position approx.) → ${M.gt[o.gt].id}`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
-      `<div class="row"><label>Branch IL at stack (auto)</label>${r.il.toFixed(3)}</div>`+
-      `<div class="row"><label>Connect to</label><select data-k="gt">${M.gt.map((g,i)=>`<option value="${i}" ${i===o.gt?'selected':''}>${g.id}</option>`).join('')}</select></div>`;}
+  else if(s.kind==='st'){o=M.stacks[s.i]; const vs=R.verts.filter(v=>v.st===o.id);
+    h=`<b>${o.id}</b> · ${o.name}`+vs.map(v=>info(`<span style="color:${TYPES[v.type].css}">●</span> ${TYPES[v.type].name}`,`${v.code} (${CODE[v.code]}) · ${v.y0.toFixed(2)} → ${v.y1.toFixed(2)}`)).join('')+
+      field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01);}
+  else if(s.kind==='run'||s.kind==='v'){o=M.runs[s.i]; const r=R.runs[s.i];
+    h=`<b>${o.id}</b> · <span style="color:${TYPES[o.type].css}">${TYPES[o.type].name}</span> · ${o.lvl==='HL'?'High level (H/L)':'Underground (U/G)'}`+
+      info('From',refName(o.from))+info('To',refName(o.to))+info('Length',`${r.len.toFixed(2)} m`)+
+      info('Level start → end',`${r.e0.toFixed(3)} → ${r.e1.toFixed(3)}`)+info('Absolute',`${abs(r.e0)} → ${abs(r.e1)}`)+info('Slope',`1:${o.lvl==='HL'?M.hslope:M.bslope}`)+info('Bends',o.pts.length)+
+      `<div class="row"><button id="addb">Add bend</button><button id="delb" ${s.kind==='v'?'':'disabled'}>Remove selected bend</button></div>`+
+      `<div class="sub">Drag the pipe to shift it; drag a white handle to move a bend.</div>`;
+    if(s.kind==='v'){ const p=o.pts[s.j]; h+=field(`Bend ${s.j+1} X`,'bx',{bx:p[0]},0.01)+field(`Bend ${s.j+1} Y (north)`,'bz',{bz:-p[1]},0.01); } }
+  else if(s.kind==='co'){o=M.cos[s.i];
+    h=`<b>${o.id}</b> · ${o.lvl==='HL'?'Clean-out at high level (CO H/L)':'Floor clean-out (FCO)'}`+info('Level',coY(o).toFixed(2))+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
+      `<div class="row"><label>Type</label><select data-k="lvl"><option value="HL" ${o.lvl==='HL'?'selected':''}>CO at H/L</option><option value="FL" ${o.lvl==='FL'?'selected':''}>FCO at floor</option></select></div>`;}
   else if(s.kind==='mun'){o=M.mun;
     h=`<b>Municipality manhole</b> <span class="assumed">CHECK CL</span>`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
-      field('Cover level (absolute)','clAbs',o,0.01)+field('Invert level (absolute)','ilAbs',o,0.01)+
-      `<div class="sub">Drawing: CL 25.80, GL 24.84, IL 24.24 – CL vs GL inconsistent.</div>`;}
+      field('Cover level (absolute)','clAbs',o,0.01)+field('Invert level (absolute)','ilAbs',o,0.01)+`<div class="sub">Drawing: CL 25.80, GL 24.84, IL 24.24 – CL vs GL inconsistent.</div>`;}
   h+=`<div class="row" style="margin-top:6px"><button data-n="-1,0">◀</button><button data-n="0,-1">▲</button><button data-n="0,1">▼</button><button data-n="1,0">▶</button><span class="sub">nudge ${ui.step} m</span></div>`;
   b.innerHTML=h;
   b.querySelectorAll('input[data-k]').forEach(inp=>inp.onchange=()=>{snapshot();const k=inp.dataset.k,v=+inp.value;
-    if(k==='zN') o.z=-v; else o[k]=v; update();});
-  b.querySelectorAll('select[data-k]').forEach(se=>se.onchange=()=>{snapshot();o[se.dataset.k]=+se.value;update();});
+    if(k==='zN') o.z=-v; else if(k==='bx') o.pts[s.j][0]=v; else if(k==='bz') o.pts[s.j][1]=-v; else o[k]=v; update();});
+  b.querySelectorAll('select[data-k]').forEach(se=>se.onchange=()=>{snapshot();const v=se.value;o[se.dataset.k]=isNaN(+v)?v:+v;update();});
   b.querySelectorAll('button[data-n]').forEach(bt=>bt.onclick=()=>{const [dx,dz]=bt.dataset.n.split(',').map(Number);nudge(dx,dz);});
+  const ab=$('addb'); if(ab) ab.onclick=()=>{snapshot();const p=R.runs[s.i].p;let bi=1,bl=0;for(let i=1;i<p.length;i++){const l=dist(p[i-1],p[i]);if(l>bl){bl=l;bi=i;}}
+    o.pts.splice(bi-1,0,[r3((p[bi-1].x+p[bi].x)/2),r3((p[bi-1].z+p[bi].z)/2)]);ui.sel={kind:'v',i:s.i,j:bi-1};update();};
+  const db=$('delb'); if(db) db.onclick=()=>{snapshot();o.pts.splice(s.j,1);ui.sel={kind:'run',i:s.i};update();};
 }
 
 /* ---------------- interaction ---------------- */
-function objOf(s){return !s?null:s.kind==='mh'?M.mh[s.i]:s.kind==='gt'?M.gt[s.i]:s.kind==='st'?M.st[s.i]:s.kind==='mun'?M.mun:null;}
+function moveSel(dx,dz){
+  const s=ui.sel; if(!s) return;
+  if(s.kind==='run'){M.runs[s.i].pts.forEach(p=>{p[0]=r3(p[0]+dx);p[1]=r3(p[1]+dz);});return;}
+  if(s.kind==='v'){const p=M.runs[s.i].pts[s.j];p[0]=r3(p[0]+dx);p[1]=r3(p[1]+dz);return;}
+  const o=s.kind==='mh'?M.mh[s.i]:s.kind==='gt'?M.gt[s.i]:s.kind==='st'?M.stacks[s.i]:s.kind==='co'?M.cos[s.i]:s.kind==='mun'?M.mun:null;
+  if(o){o.x=r3(o.x+dx);o.z=r3(o.z+dz);}
+}
 function select(s){ui.sel=s;update(false);}
-function nudge(dx,dz){const o=objOf(ui.sel); if(!o) return; snapshot(); o.x=r3(o.x+dx*ui.step); o.z=r3(o.z+dz*ui.step); update();}
+function nudge(dx,dz){ if(!ui.sel) return; snapshot(); moveSel(dx*ui.step,dz*ui.step); update(); }
 
 const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); let drag=null;
 function setMouse(e){const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;}
 renderer.domElement.addEventListener('pointerdown',e=>{
   if(e.button!==0) return; setMouse(e); ray.setFromCamera(mouse,camera);
-  const hit=ray.intersectObjects(pickables,false)[0];
-  if(!hit){ return; }
-  const s=hit.object.userData; ui.sel={...s};
-  const o=objOf(ui.sel); const plane=new THREE.Plane(new V3(0,1,0),-hit.point.y);
-  const p=new V3(); ray.ray.intersectPlane(plane,p);
-  drag={plane,ox:o.x-p.x,oz:o.z-p.z,moved:false}; controls.enabled=false;
+  const hits=ray.intersectObjects(pickables,false); if(!hits.length) return;
+  const hit=hits.find(h=>h.object.userData.kind==='v')||hits[0];
+  ui.sel={...hit.object.userData};
+  const plane=new THREE.Plane(new V3(0,1,0),-hit.point.y), p=new V3(); ray.ray.intersectPlane(plane,p);
+  drag={plane,last:p.clone(),moved:false}; controls.enabled=false;
   renderer.domElement.setPointerCapture(e.pointerId); update(false);
 });
 renderer.domElement.addEventListener('pointermove',e=>{
   if(!drag) return; setMouse(e); ray.setFromCamera(mouse,camera);
   const p=new V3(); if(!ray.ray.intersectPlane(drag.plane,p)) return;
-  const o=objOf(ui.sel); if(!drag.moved){snapshot();drag.moved=true;}
-  const snap=0.01; o.x=Math.round((p.x+drag.ox)/snap)*snap; o.z=Math.round((p.z+drag.oz)/snap)*snap;
-  update(false,true);
+  const dx=Math.round((p.x-drag.last.x)*100)/100, dz=Math.round((p.z-drag.last.z)*100)/100;
+  if(!dx&&!dz) return;
+  if(!drag.moved){snapshot();drag.moved=true;}
+  moveSel(dx,dz); drag.last.x+=dx; drag.last.z+=dz; update(false,true);
 });
 const endDrag=()=>{ if(drag){ drag=null; controls.enabled=true; save(); update(false);} };
 renderer.domElement.addEventListener('pointerup',endDrag);
@@ -477,48 +649,41 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape') select(null);
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}
 });
-function undo(){ if(!history.length) return; M=JSON.parse(history.pop()); bindInputs(); update(); }
+function undo(){ if(!history.length) return; M=JSON.parse(history.pop()); ui.sel=null; bindInputs(); update(); }
 
 /* ---------------- controls binding ---------------- */
-function bindInputs(){
-  $('mode').value=M.mode; $('datum').value=M.datum; $('slope').value=M.slope; $('bslope').value=M.bslope;
-  $('dmin').value=M.dmin; $('dmax').value=M.dmax; $('cmin').value=M.cmin; $('bfl').value=M.bfl;
-  $('vs').value=ui.vs; $('step').value=ui.step;
-}
-[['mode','mode',v=>v],['datum','datum',Number],['slope','slope',Number],['bslope','bslope',Number],['dmin','dmin',Number],['dmax','dmax',Number],['cmin','cmin',Number],['bfl','bfl',Number]]
-  .forEach(([id,k,f])=>$(id).addEventListener('change',e=>{snapshot();M[k]=f(e.target.value);update();}));
+const NUM=['datum','slope','bslope','hl','hslope','ftf','dmin','dmax','cmin','bfl'];
+function bindInputs(){ $('mode').value=M.mode; NUM.forEach(k=>$(k).value=M[k]); $('vs').value=ui.vs; $('step').value=ui.step; }
+$('mode').addEventListener('change',e=>{snapshot();M.mode=e.target.value;update();});
+NUM.forEach(k=>$(k).addEventListener('change',e=>{snapshot();M[k]=+e.target.value;update();}));
 $('vs').onchange=e=>{ui.vs=+e.target.value;update(false);};
 $('step').onchange=e=>{ui.step=Math.max(0.001,+e.target.value);selPanel();};
 document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{const l=b.dataset.layer;ui.layers[l]=!ui.layers[l];b.classList.toggle('on',ui.layers[l]);update(false);});
 $('undo').onclick=undo;
-$('reset').onclick=()=>{ if(confirm('Reset all positions and levels to the drawing values?')){snapshot();M=defaults();bindInputs();update();} };
+$('reset').onclick=()=>{ if(confirm('Reset everything to the drawing values?')){snapshot();M=defaults();ui.sel=null;bindInputs();update();} };
 $('vsec').onclick=()=>{ui.showSec=!ui.showSec;$('vsec').classList.toggle('on',ui.showSec);$('sec').classList.toggle('hidden',!ui.showSec);resize();drawSection();};
+let curView='3d';
 function setView(kind){
-  $('v3d').classList.toggle('on',kind==='3d'); $('vplan').classList.toggle('on',kind==='plan');
-  const cx=19.6,cz=-5;
-  controls.target.set(cx,Y(-0.3),cz);
-  if(kind==='plan'){camera.position.set(cx,42,cz+0.01);} else {camera.position.set(cx-14,22,cz+30);}
+  curView=kind; $('v3d').classList.toggle('on',kind==='3d'); $('vplan').classList.toggle('on',kind==='plan');
+  const cx=19.6,cz=-5.5; controls.target.set(cx,Y(0.5),cz);
+  if(kind==='plan') camera.position.set(cx,42,cz+0.01); else camera.position.set(cx-14,24,cz+30);
   controls.update(); render();
 }
-$('v3d').onclick=()=>setView('3d'); $('vplan').onclick=()=>setView('plan'); $('vfit').onclick=()=>setView($('vplan').classList.contains('on')?'plan':'3d');
+$('v3d').onclick=()=>setView('3d'); $('vplan').onclick=()=>setView('plan'); $('vfit').onclick=()=>setView(curView);
 
 /* ---------------- loop ---------------- */
-let staticDirty=true;
 function update(persist=true,fast=false){
-  compute();
-  if(!fast) staticDirty=true;
-  if(staticDirty){buildStatic();staticDirty=false;}
+  compute(); if(!fast) buildStatic();
   buildDyn(); buildLabels(); panel(); drawSection();
-  if(persist) save();
-  render();
+  if(persist) save(); render();
 }
 function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();render();}
 let raf=0; function render(){ if(!raf) raf=requestAnimationFrame(()=>{raf=0;renderer.render(scene,camera);placeLabels();}); }
 controls.addEventListener('change',render);
 (function loop(){controls.update();requestAnimationFrame(loop);})();
 addEventListener('resize',()=>{resize();drawSection();});
-
-bindInputs(); resize(); update(false); setView('3d');
+themeBg(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',themeBg);
+legend(); bindInputs(); resize(); update(false); setView('3d');
 </script>
 </body>
 </html>
