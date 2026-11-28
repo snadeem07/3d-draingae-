@@ -1233,6 +1233,7 @@ function defaults(){
   // Cluster MH-03
   S('W3','Guard WC',917,978,{soil:'FX'});
   S('F3','Guard bathroom FT',915,964,{waste:'FX'});
+  S('V3','Guard bathroom vent',906,1012,{vent:'FB'});
   S('S3T','Security rm stack',1017,955,{soil:'FA',vent:'TA',waste:'FA'});
   S('S3B','Entrance lobby drop',990,1000,{soil:'TB',vent:'FB',waste:'TB',kwaste:'TB'});
   S('K3A','Lobby waste F/A (N)',973,1043,{waste:'FA'});
@@ -1266,10 +1267,10 @@ function defaults(){
   R('waste','UG','S1B','gt:0',[[198,1290]]);
   R('kwaste','UG','S1B','gt:1',[[208,1285],[222,1298]]);
   // MH-02
-  ['soil','waste'].forEach(t=>{R(t,'HL','S2L','S2B',[]);R(t,'HL','S2R','S2B',[]);});
-  R('kwaste','HL','S2K','S2B',[]);
+  ['soil','waste'].forEach((t,k)=>{R(t,'HL','S2L','S2B',[[621+k*4,1030]]);R(t,'HL','S2R','S2B',[[645-k*4,1030]]);});
+  R('kwaste','HL','S2K','S2B',[[635,1030]]);
   ['soil','waste','kwaste'].forEach(t=>R(t,'HL','S2B','S2D',[]));
-  ['soil','waste','kwaste'].forEach(t=>R(t,'HL','S2S','S2D',[[648,1148]]));
+  ['soil','waste','kwaste'].forEach((t,k)=>R(t,'HL','S2S','S2D',[[650-k*2,1150],[634+k*3,1120],[634+k*3,1178]]));
   R('soil','UG','S2D','mh:1',[[622,1290]]);
   R('waste','UG','S2D','gt:2',[[608,1290]]);
   R('kwaste','UG','S2D','gt:3',[[636,1290]]);
@@ -1327,7 +1328,7 @@ function defaults(){
   };
 }
 
-let M; const LS_KEY='drainage3d_c62_v3';
+let M; const LS_KEY='drainage3d_c62_v4';
 try{ const s=localStorage.getItem(LS_KEY); M = s?JSON.parse(s):defaults(); }catch(e){ M=defaults(); }
 const ui = {vs:1, step:0.05, sel:null, showSec:true, edit:false,
   site:false, layers:{slab:true,supports:true,underlay:true,building:true,basement:true,labels:true,soil:true,waste:true,kwaste:true,vent:true,main:true,gt:true,co:true,pits:true}};
@@ -1436,6 +1437,10 @@ function compute(){
     ins.forEach(p=>{const a=ang(m,p,out); m.minAng=Math.min(m.minAng,a);
       if(a<90-1e-6) flag(m.id,'err',`${m.id}: inlet from ${p.id} at ${a.toFixed(0)}° to outlet (< 90°, note 7)`);});
   });
+  M.cos.forEach((c,k)=>{ if(coPos[k].snap||c.lvl!=='HL') return; let best=null;
+    verts.forEach(v=>{ const d=Math.hypot(v.x-c.x,v.z-c.z); if(d<0.8&&v.y0<=M.hl&&v.y1>=M.hl&&(!best||d<best.d)) best={d,v}; });
+    if(best){ const v=best.v, hx=(c.x-v.x)/(best.d||1), hz=(c.z-v.z)/(best.d||1), ce=M.hl+rp;
+      coPos[k]={snap:true,run:`${v.st} stack`,base:{x:v.x,e:ce,z:v.z},dir:{x:0,y:1,z:0},x:v.x+hx*0.127,z:v.z+hz*0.127,e:ce+0.127}; } });
   R={pipes,gts,runs,verts,stHL,coPos,munIL,munCL,Lout,warns,status};
 }
 
