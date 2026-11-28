@@ -74,6 +74,7 @@ tr{cursor:pointer}
       <button id="vplan">Plan</button>
       <button id="vsec" class="on" title="Long section MH-01 → Municipality MH (vertical exaggerated)">Long section</button>
       <button id="vfit">Fit</button>
+      <button id="vsite" title="Grey uPVC as installed on site / colour by pipe type">Site view</button>
     </div>
     <div id="labels"></div>
     <div id="hint">Click to select · drag to move · arrow keys nudge · Esc deselect · Ctrl+Z undo · right-drag pans</div>
@@ -90,6 +91,8 @@ tr{cursor:pointer}
       <button data-layer="building" class="on">Building</button>
       <button data-layer="basement" class="on">Basement</button>
       <button data-layer="labels" class="on">Labels</button>
+      <button data-layer="slab" class="on">Slab above</button>
+      <button data-layer="supports" class="on">Clamps &amp; hangers</button>
     </div>
 
     <h2>Selected</h2>
@@ -1325,7 +1328,7 @@ function defaults(){
 let M; const LS_KEY='drainage3d_c62_v3';
 try{ const s=localStorage.getItem(LS_KEY); M = s?JSON.parse(s):defaults(); }catch(e){ M=defaults(); }
 const ui = {vs:1, step:0.05, sel:null, showSec:true,
-  layers:{underlay:true,building:true,basement:true,labels:true,soil:true,waste:true,kwaste:true,vent:true,main:true,gt:true,co:true,pits:true}};
+  site:false, layers:{slab:true,supports:true,underlay:true,building:true,basement:true,labels:true,soil:true,waste:true,kwaste:true,vent:true,main:true,gt:true,co:true,pits:true}};
 const history=[];
 function snapshot(){ history.push(JSON.stringify(M)); if(history.length>100) history.shift(); }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(M)); }catch(e){} }
@@ -1392,6 +1395,22 @@ function compute(){
     if(runs[k].e0+M.branchD>-0.05) flag(r.id,'warn',`${r.id} ${TYPES[r.type].name} U/G from ${r.from}: crown ${(runs[k].e0+M.branchD).toFixed(2)} at/above slab`);
   });
   M.runs.forEach((r,k)=>{ if(r.lvl==='HL'&&runs[k].e0>M.ftf-0.25) flag(r.id,'warn',`${r.id} H/L run rises to ${runs[k].e0.toFixed(2)} – near slab above`); });
+  // 3D points along each run (invert elevation interpolated by length)
+  runs.forEach(rr=>{ let acc=0; rr.p3=rr.p.map((q,i)=>{ if(i>0) acc+=dist(rr.p[i-1],q); return {x:q.x,z:q.z,e:rr.e0+(rr.e1-rr.e0)*(rr.len>0?acc/rr.len:0)}; }); });
+  // clean-outs: snap each onto the nearest pipe of its kind (H/L CO → H/L run, FCO → U/G run)
+  const rp=M.branchD/2;
+  const coPos=M.cos.map(c=>{
+    let best=null;
+    M.runs.forEach((r,k)=>{ if((c.lvl==='HL')!==(r.lvl==='HL')) return; const p=runs[k].p3;
+      for(let i=1;i<p.length;i++){ const a=p[i-1],b=p[i],dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz; if(l2<1e-8) continue;
+        const t=Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.z-a.z)*dz)/l2)), x=a.x+dx*t, z=a.z+dz*t, d=Math.hypot(c.x-x,c.z-z);
+        if(!best||d<best.d){ const l=Math.sqrt(l2); best={d,x,z,e:a.e+(b.e-a.e)*t,dir:{x:dx/l,y:(b.e-a.e)/l,z:dz/l},run:r.id}; } } });
+    if(best&&best.d<=1.0){
+      if(c.lvl==='HL'){ const ce=best.e+rp; return {snap:true,run:best.run,base:{x:best.x,e:ce,z:best.z},dir:best.dir,x:best.x-best.dir.x*0.127,z:best.z-best.dir.z*0.127,e:ce+0.127}; }
+      return {snap:true,run:best.run,base:{x:best.x,e:best.e+rp,z:best.z},dir:best.dir,x:best.x,z:best.z,e:0.0};
+    }
+    return {snap:false,x:c.x,z:c.z,e:c.lvl==='HL'?M.hl+rp:0.0};
+  });
   // stack verticals
   const verts=[];
   M.stacks.forEach(st=>Object.entries(st.codes).forEach(([t,code])=>{
@@ -1415,7 +1434,7 @@ function compute(){
     ins.forEach(p=>{const a=ang(m,p,out); m.minAng=Math.min(m.minAng,a);
       if(a<90-1e-6) flag(m.id,'err',`${m.id}: inlet from ${p.id} at ${a.toFixed(0)}° to outlet (< 90°, note 7)`);});
   });
-  R={pipes,gts,runs,verts,stHL,munIL,munCL,Lout,warns,status};
+  R={pipes,gts,runs,verts,stHL,coPos,munIL,munCL,Lout,warns,status};
 }
 
 /* ---------------- three.js scene ---------------- */
@@ -1448,6 +1467,10 @@ const mats={
   mun:std(0x6c5ce7,{transparent:true,opacity:0.55}),
   co:std(0xffd400,{roughness:0.3,metalness:0.2}), fco:std(0xc9a400,{roughness:0.3}),
   handle:std(0xffffff,{emissive:0x333333}),
+  upvc:std(0xa4a9ae,{roughness:0.42}), collar:std(0x8b9197,{roughness:0.45}),
+  clamp:std(0x5f666e,{roughness:0.35,metalness:0.6}), rod:std(0x8a8f94,{roughness:0.3,metalness:0.7}),
+  slabAbove:std(0x9aa3ad,{transparent:true,opacity:0.12,depthWrite:false,side:THREE.DoubleSide}),
+  sleeve:std(0x4f5862,{roughness:0.6}),
 };
 Object.entries(TYPES).forEach(([k,t])=>{mats[k]=std(t.c,{roughness:0.4});});
 const tex=new THREE.TextureLoader().load(UNDERLAY_SRC,()=>render());
@@ -1455,12 +1478,51 @@ tex.anisotropy=8; mats.slab.map=tex;
 
 const staticG=new THREE.Group(), dyn=new THREE.Group(); scene.add(staticG,dyn);
 let pickables=[];
-function box(w,h,d,mat,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m;}
+// shared unit geometries, scaled per mesh (keeps rebuilds during drag fast)
+const G={cyl:new THREE.CylinderGeometry(1,1,1,16),cylLo:new THREE.CylinderGeometry(1,1,1,7),box:new THREE.BoxGeometry(1,1,1),sph:new THREE.SphereGeometry(1,12,10)};
+Object.values(G).forEach(g=>g.userData.shared=true);
+const UP=new V3(0,1,0);
+function box(w,h,d,mat,x,y,z){const m=new THREE.Mesh(G.box,mat);m.scale.set(w,Math.max(h,1e-4),d);m.position.set(x,y,z);return m;}
 function cyl(a,b,r,mat,seg=14){const d=new V3().subVectors(b,a),len=d.length();
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,Math.max(len,0.001),seg),mat);
-  m.position.copy(a).addScaledVector(d,0.5); if(len>0) m.quaternion.setFromUnitVectors(new V3(0,1,0),d.normalize()); return m;}
-function ball(p,r,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),mat);m.position.copy(p);return m;}
-function clear(g){ while(g.children.length){const c=g.children.pop(); c.traverse(o=>{if(o.geometry)o.geometry.dispose();}); } }
+  const m=new THREE.Mesh(seg>=10?G.cyl:G.cylLo,mat); m.scale.set(r,Math.max(len,0.001),r);
+  m.position.copy(a).addScaledVector(d,0.5); if(len>0) m.quaternion.setFromUnitVectors(UP,d.normalize()); return m;}
+function ball(p,r,mat){const m=new THREE.Mesh(G.sph,mat);m.scale.setScalar(r);m.position.copy(p);return m;}
+function ring(p,dir,r,len,mat){return cyl(p.clone().addScaledVector(dir,-len/2),p.clone().addScaledVector(dir,len/2),r,mat,16);}
+function edges(m,color){const e=new THREE.LineSegments(new THREE.EdgesGeometry(G.box),new THREE.LineBasicMaterial({color}));e.position.copy(m.position);e.scale.copy(m.scale);return e;}
+function clear(g){ while(g.children.length){const c=g.children.pop(); c.traverse(o=>{if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();}); } }
+const pipeMat=t=>ui.site?mats.upvc:mats[t], collarMat=t=>ui.site?mats.collar:mats[t];
+// Pipe run with site-style fittings: two 45° bends at every turn, socket collars every 3 m,
+// clamps + hanger rods to the slab soffit every 1.2 m on high-level runs.
+function drawPipe(pts,r,type,o={}){
+  const mat=pipeMat(type), cm=collarMat(type);
+  const P=[pts[0]], bend=new Set();
+  for(let i=1;i<pts.length-1;i++){
+    const a=P[P.length-1],v=pts[i],b=pts[i+1],lin=v.distanceTo(a),lout=b.distanceTo(v);
+    if(lin<1e-4||lout<1e-4) continue;
+    const din=v.clone().sub(a).divideScalar(lin), dout=b.clone().sub(v).divideScalar(lout);
+    if(din.dot(dout)>0.996){P.push(v);continue;}
+    const c=Math.min(0.14+r,0.45*lin,0.45*lout);
+    P.push(v.clone().addScaledVector(din,-c)); bend.add(P.length-1); P.push(v.clone().addScaledVector(dout,c));
+  }
+  P.push(pts[pts.length-1]);
+  const soffit=Y(M.ftf-0.2); let acc=0, next=0.4;
+  for(let i=1;i<P.length;i++){
+    const a=P[i-1],b=P[i],len=a.distanceTo(b); if(len<1e-4) continue;
+    const d=b.clone().sub(a).divideScalar(len);
+    if(bend.has(i-1)){ dyn.add(cyl(a,b,r*1.13,cm)); dyn.add(ring(a,d,r*1.3,0.07,cm)); dyn.add(ring(b,d,r*1.3,0.07,cm)); }
+    else { dyn.add(cyl(a,b,r,mat)); for(let s=3;s<len-0.3;s+=3) dyn.add(ring(a.clone().addScaledVector(d,s),d,r*1.22,0.09,cm)); }
+    if(o.pick) dyn.add(pick(cyl(a,b,r*2.6,mats.hit,6),o.pick));
+    if(o.hang&&Math.abs(d.y)<0.5&&ui.layers.supports){
+      while(next<acc+len){ const p=a.clone().addScaledVector(d,next-acc);
+        dyn.add(ring(p,d,r*1.4,0.035,mats.clamp));
+        if(soffit>p.y+r*1.4) dyn.add(cyl(new V3(p.x,p.y+r*1.4,p.z),new V3(p.x,soffit,p.z),0.006,mats.rod,6));
+        next+=1.2; }
+    } else next=Math.max(next,acc+len+0.4);
+    acc+=len;
+  }
+  if(o.vclamp&&ui.layers.supports){ const a=P[0],b=P[P.length-1],len=a.distanceTo(b),d=b.clone().sub(a).normalize();
+    for(let s=0.75;s<len;s+=1.5) dyn.add(ring(a.clone().addScaledVector(d,s),d,r*1.4,0.035,mats.clamp)); }
+}
 function pick(mesh,data){mesh.userData=data;pickables.push(mesh);return mesh;}
 
 function chamber(g,x,z,size,cl,il,wallMat){
@@ -1483,17 +1545,15 @@ function buildStatic(){
     [[(x0+x1)/2,z0,x1-x0,t],[(x0+x1)/2,z1,x1-x0,t],[x0,(z0+z1)/2,t,z1-z0],[x1,(z0+z1)/2,t,z1-z0]]
       .forEach(([x,z,w,d])=>staticG.add(box(w,h,d,mats.wall,x,h/2,z)));
   }
-  if(ui.layers.pits) M.pits.forEach(p=>{const m=box(p.w,Y(p.depth),p.d,mats.pit,p.x,Y(-p.depth/2),p.z);staticG.add(m);
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xc9a400}));e.position.copy(m.position);staticG.add(e);});
+  if(ui.layers.slab){ const x0=-1.04,x1=40.59,z0=-13.89,z1=-1.82;
+    const s=box(x1-x0,Y(0.2),z1-z0,mats.slabAbove,(x0+x1)/2,Y(M.ftf-0.1),(z0+z1)/2); staticG.add(s); staticG.add(edges(s,0x8a94a0)); }
+  if(ui.layers.pits) M.pits.forEach(p=>{const m=box(p.w,Y(p.depth),p.d,mats.pit,p.x,Y(-p.depth/2),p.z);staticG.add(m);staticG.add(edges(m,0xc9a400));});
   if(ui.layers.basement){
-    const b=M.basement,h=-M.bfl, g=box(b.w,Y(h),b.d,mats.base,b.x,Y(M.bfl+h/2),b.z); staticG.add(g);
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(g.geometry),new THREE.LineBasicMaterial({color:0x2b5f9e}));e.position.copy(g.position);staticG.add(e);
+    const b=M.basement,h=-M.bfl, g=box(b.w,Y(h),b.d,mats.base,b.x,Y(M.bfl+h/2),b.z); staticG.add(g); staticG.add(edges(g,0x2b5f9e));
   }
 }
 
 const isSel=(kind,i)=>!!ui.sel&&ui.sel.kind===kind&&ui.sel.i===i;
-function nearestStack(c){ let best=null,bd=1e9; M.stacks.forEach(s=>{const d=dist(s,c); if(d<bd){bd=d;best=s.id;}}); return best; }
-function coY(c){ return c.lvl==='HL'?(R.stHL[nearestStack(c)]??M.hl)+M.branchD+0.06:0.02; }
 function buildDyn(){
   clear(dyn); pickables=[];
   const rp=M.branchD/2;
@@ -1520,14 +1580,15 @@ function buildDyn(){
     dyn.add(box(g.size,0.03,g.size,mats.cover,g.x,Y(g.cl)+0.015,g.z));
     dyn.add(pick(box(g.size+0.2,Math.max(Y(h),0.3),g.size+0.2,mats.hit,g.x,Y(bot+h/2),g.z),{kind:'gt',i:k}));
     if(isSel('gt',k)) dyn.add(box(g.size+0.3,Y(h)+0.2,g.size+0.3,mats.sel,g.x,Y(bot+h/2),g.z));
-    dyn.add(cyl(new V3(g.x,Y(gr.il)+rp,g.z),new V3(m.x,Y(m.il+(M.mainD-M.branchD))+rp,m.z),rp,mats.waste));
+    const a=new V3(g.x,Y(gr.il)+rp,g.z), b=new V3(m.x,Y(m.il+(M.mainD-M.branchD))+rp,m.z);
+    drawPipe([a,b],rp,'waste'); dyn.add(ring(b.clone().lerp(a,0.12),b.clone().sub(a).normalize(),rp*1.3,0.08,collarMat('waste')));
   });
   M.runs.forEach((r,k)=>{
     if(!ui.layers[r.type]) return;
-    const rr=R.runs[k], p=rr.p, L=rr.len, mat=mats[r.type]; let acc=0;
-    const pts=p.map((q,i)=>{ if(i>0) acc+=dist(p[i-1],q); const e=rr.e0+(rr.e1-rr.e0)*(L>0?acc/L:0); return new V3(q.x,Y(e)+rp,q.z); });
-    for(let i=1;i<pts.length;i++){ dyn.add(cyl(pts[i-1],pts[i],rp,mat,12)); dyn.add(pick(cyl(pts[i-1],pts[i],rp*2.6,mats.hit,6),{kind:'run',i:k})); }
-    for(let i=1;i<pts.length-1;i++) dyn.add(ball(pts[i],rp*1.25,mat));
+    const pts=R.runs[k].p3.map(q=>new V3(q.x,Y(q.e)+rp,q.z));
+    drawPipe(pts,rp,r.type,{pick:{kind:'run',i:k},hang:r.lvl==='HL'});
+    // junction fitting (wye / sanitary tee body) where the run meets a stack
+    [[r.from,pts[0]],[r.to,pts[pts.length-1]]].forEach(([ref,p])=>{ if(!ref.includes(':')) dyn.add(ring(p,UP,rp*1.45,0.2,collarMat(r.type))); });
     if(ui.sel&&(ui.sel.kind==='run'||ui.sel.kind==='v')&&ui.sel.i===k){
       for(let i=1;i<pts.length;i++) dyn.add(cyl(pts[i-1],pts[i],rp*1.9,mats.sel,10));
       pts.slice(1,-1).forEach((q,j)=>dyn.add(pick(ball(q,0.11,mats.handle),{kind:'v',i:k,j})));
@@ -1535,8 +1596,9 @@ function buildDyn(){
   });
   R.verts.forEach(v=>{
     if(!ui.layers[v.type]) return;
-    dyn.add(cyl(new V3(v.x,Y(v.y0)+rp,v.z),new V3(v.x,Y(v.y1)+rp,v.z),rp,mats[v.type],12));
+    drawPipe([new V3(v.x,Y(v.y0)+rp,v.z),new V3(v.x,Y(v.y1)+rp,v.z)],rp,v.type,{vclamp:true});
     if(v.code==='FX') dyn.add(box(0.16,0.03,0.16,mats[v.type],v.x,Y(0)+0.015,v.z));
+    if(ui.layers.slab&&v.y1>=M.ftf-1e-6) dyn.add(cyl(new V3(v.x,Y(M.ftf-0.2)-0.01,v.z),new V3(v.x,Y(M.ftf)+0.02,v.z),rp*1.6,mats.sleeve));
   });
   M.stacks.forEach((st,k)=>{
     const vs=R.verts.filter(v=>v.st===st.id); if(!vs.length) return;
@@ -1545,10 +1607,18 @@ function buildDyn(){
     if(isSel('st',k)) dyn.add(box(w+0.1,Y(y1-y0)+0.3,0.36,mats.sel,st.x,Y((y0+y1)/2),st.z));
   });
   if(ui.layers.co) M.cos.forEach((c,k)=>{
-    const y=Y(coY(c));
-    dyn.add(c.lvl==='HL'?cyl(new V3(c.x,y-0.06,c.z),new V3(c.x,y+0.06,c.z),0.075,mats.co,12):box(0.18,0.03,0.18,mats.fco,c.x,y,c.z));
-    dyn.add(pick(box(0.3,0.3,0.3,mats.hit,c.x,y,c.z),{kind:'co',i:k}));
-    if(isSel('co',k)) dyn.add(ball(new V3(c.x,y,c.z),0.2,mats.sel));
+    const q=R.coPos[k], plug=new V3(q.x,Y(q.e),q.z);
+    if(q.snap&&c.lvl==='HL'){ // Y-fitting on the pipe with a 45° clean-out branch and screwed plug
+      const base=new V3(q.base.x,Y(q.base.e),q.base.z), d=new V3(q.dir.x,q.dir.y,q.dir.z).normalize();
+      dyn.add(ring(base,d,rp*1.35,0.2,mats.collar));
+      dyn.add(cyl(base,plug,rp*0.95,ui.site?mats.upvc:mats.collar));
+      const sd=plug.clone().sub(base).normalize(); dyn.add(ring(plug,sd,rp*1.15,0.05,mats.co));
+    } else if(q.snap){ // floor clean-out: riser from the U/G pipe up to a flush cover
+      dyn.add(cyl(new V3(q.base.x,Y(q.base.e),q.base.z),new V3(q.x,Y(0),q.z),rp*0.95,ui.site?mats.upvc:mats.collar));
+      dyn.add(box(0.17,0.025,0.17,mats.fco,q.x,Y(0)+0.012,q.z));
+    } else dyn.add(c.lvl==='HL'?cyl(new V3(q.x,plug.y-0.06,q.z),new V3(q.x,plug.y+0.06,q.z),0.075,mats.co):box(0.18,0.03,0.18,mats.fco,q.x,plug.y,q.z));
+    dyn.add(pick(box(0.3,0.3,0.3,mats.hit,q.x,plug.y,q.z),{kind:'co',i:k}));
+    if(isSel('co',k)) dyn.add(ball(plug,0.2,mats.sel));
   });
 }
 
@@ -1562,7 +1632,7 @@ function buildLabels(){
     add('MUNICIPALITY MH',M.mun.x,Y(R.munCL)+0.7,M.mun.z,'small'); }
   if(ui.layers.gt) M.gt.forEach(g=>add(g.id,g.x,Y(g.cl),g.z,'small below '+(R.status[g.id]||'')));
   M.stacks.forEach(st=>{ if(!Object.values(st.codes).includes('FX')) add(st.id,st.x,Y(M.ftf)+0.15,st.z,'st'); });
-  if(ui.layers.co) M.cos.forEach(c=>add(c.lvl==='HL'?'CO H/L':'FCO',c.x,Y(coY(c))+0.25,c.z,'co'));
+  if(ui.layers.co) M.cos.forEach((c,k)=>{const q=R.coPos[k]; add(c.lvl==='HL'?'CO H/L':'FCO',q.x,Y(q.e)+0.22,q.z,'co');});
   if(ui.layers.basement) add(`BASEMENT ${M.bfl.toFixed(2)} (extent ASSUMED)`,M.basement.x,Y(0)+0.4,M.basement.z,'small warn');
 }
 function placeLabels(){
@@ -1644,7 +1714,7 @@ function selPanel(){
       `<div class="sub">Drag the pipe to shift it; drag a white handle to move a bend.</div>`;
     if(s.kind==='v'){ const p=o.pts[s.j]; h+=field(`Bend ${s.j+1} X`,'bx',{bx:p[0]},0.01)+field(`Bend ${s.j+1} Y (north)`,'bz',{bz:-p[1]},0.01); } }
   else if(s.kind==='co'){o=M.cos[s.i];
-    h=`<b>${o.id}</b> · ${o.lvl==='HL'?'Clean-out at high level (CO H/L)':'Floor clean-out (FCO)'}`+info('Level',coY(o).toFixed(2))+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
+    h=`<b>${o.id}</b> · ${o.lvl==='HL'?'Clean-out at high level (CO H/L)':'Floor clean-out (FCO)'}`+info('Level / on pipe',`${R.coPos[s.i].e.toFixed(2)} · ${R.coPos[s.i].snap?R.coPos[s.i].run:'not on a pipe'}`)+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
       `<div class="row"><label>Type</label><select data-k="lvl"><option value="HL" ${o.lvl==='HL'?'selected':''}>CO at H/L</option><option value="FL" ${o.lvl==='FL'?'selected':''}>FCO at floor</option></select></div>`;}
   else if(s.kind==='mun'){o=M.mun;
     h=`<b>Municipality manhole</b> <span class="assumed">CHECK CL</span>`+field('X (m, east)','x',o,0.01)+field('Y (m, north)','zN',{zN:-o.z},0.01)+
@@ -1720,6 +1790,7 @@ function setView(kind){
   if(kind==='plan') camera.position.set(cx,42,cz+0.01); else camera.position.set(cx-14,24,cz+30);
   controls.update(); render();
 }
+$('vsite').onclick=()=>{ui.site=!ui.site;$('vsite').classList.toggle('on',ui.site);update(false);};
 $('v3d').onclick=()=>setView('3d'); $('vplan').onclick=()=>setView('plan'); $('vfit').onclick=()=>setView(curView);
 
 /* ---------------- loop ---------------- */
